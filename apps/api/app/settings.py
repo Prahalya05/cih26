@@ -63,6 +63,9 @@ SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
 SMTP_USER = os.getenv("SMTP_USER", "")
 SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 SMTP_FROM = os.getenv("SMTP_FROM", SMTP_USER)
+# Email codes over HTTPS through Brevo (app/adapters/brevo.py): needed where SMTP ports are blocked, like free Render.
+BREVO_API_KEY = os.getenv("BREVO_API_KEY", "")
+MAIL_FROM = os.getenv("MAIL_FROM", SMTP_FROM)  # a sender address verified in Brevo
 # SMS codes for phone numbers (app/adapters/sms.py). Without these, phone codes are shown on screen in demo mode.
 MSG91_AUTH_KEY = os.getenv("MSG91_AUTH_KEY", "")
 MSG91_TEMPLATE_ID = os.getenv("MSG91_TEMPLATE_ID", "")  # a DLT-approved OTP template that contains ##OTP##

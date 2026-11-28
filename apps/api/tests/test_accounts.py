@@ -244,3 +244,40 @@ def test_one_student_account_holds_up_to_three_profiles(api, pg):
     assert api.request("DELETE", "/v2/student/stu_pa", headers=h, json={"confirmed_by": "guardian"}).json()["deleted"] is True
     after = api.get("/v2/auth/me", headers=h).json()
     assert after["student_ids"] == ["stu_pb", "stu_pc"] and after["student_id"] == "stu_pb"
+
+
+def test_email_code_goes_by_brevo_when_set_up(api, monkeypatch):
+    """Where SMTP ports are blocked (free Render), email codes go over HTTPS through Brevo."""
+    import httpx
+    from app import settings
+    from app.adapters import brevo
+    sent = []
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        sent.append((url, json, headers))
+        return httpx.Response(201, json={"messageId": "m1"}, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(settings, "BREVO_API_KEY", "key")
+    monkeypatch.setattr(settings, "MAIL_FROM", "team@example.org")
+    monkeypatch.setattr(brevo.httpx, "post", fake_post)
+    out = api.post("/v2/auth/otp", json={"login": "meena@example.org"}).json()
+    assert out["delivery"] == "email" and "demo_code" not in out
+    url, body, headers = sent[0]
+    assert url == brevo.API and headers["api-key"] == "key"
+    assert body["to"] == [{"email": "meena@example.org"}] and body["sender"]["email"] == "team@example.org"
+    assert len(body["subject"].split(": ")[1]) == 6  # the 6-digit code
+
+
+def test_brevo_failure_falls_back_to_demo(api, monkeypatch):
+    import httpx
+    from app import settings
+    from app.adapters import brevo
+
+    def down(url, json=None, headers=None, timeout=None):
+        raise httpx.ConnectTimeout("down")
+
+    monkeypatch.setattr(settings, "BREVO_API_KEY", "key")
+    monkeypatch.setattr(settings, "MAIL_FROM", "team@example.org")
+    monkeypatch.setattr(brevo.httpx, "post", down)
+    out = api.post("/v2/auth/otp", json={"login": "meena@example.org"}).json()
+    assert out["delivery"] == "demo" and len(out["demo_code"]) == 6  # OTP_DEMO is on in tests

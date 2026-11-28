@@ -25,6 +25,10 @@ services:
         sync: false
       - key: SMTP_PASSWORD
         sync: false
+      - key: BREVO_API_KEY     # email codes over HTTPS (adapters/brevo.py); free Render blocks SMTP ports
+        sync: false
+      - key: MAIL_FROM         # the sender address verified in Brevo
+        sync: false
       - key: MSG91_AUTH_KEY    # SMS codes to mobile numbers (adapters/sms.py)
         sync: false
       - key: MSG91_TEMPLATE_ID # DLT-approved OTP template containing ##OTP##
