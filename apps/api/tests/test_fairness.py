@@ -69,6 +69,7 @@ def _copy_for(events: list[dict], sid: str, base: int) -> list[dict]:
     """Same evidence for another student id, with fresh event ids."""
     new_ids = {e["id"]: ulid_at(e["created_at"], base + i) for i, e in enumerate(events)}
     return [{**e, "id": new_ids[e["id"]], "student_id": sid,
+             **({"rater_id": "t_sim"} if e.get("rater_id") == "buyer" else {}),
              **({"refers_to": new_ids[e["refers_to"]]} if e.get("refers_to") else {})} for e in events]
 
 
@@ -84,7 +85,7 @@ def test_gender_swap_through_sync(pg, monkeypatch, bench):
         evs = student(seed, banks)
         for gender in ("female", "male"):
             sid = f"{gender}_{seed}"
-            body = {"device_id": "sim", "raters": [{"id": "buyer", "role": "teacher"}],
+            body = {"device_id": "sim", "raters": [{"id": "t_sim", "role": "teacher"}],
                     "students": [{"id": sid, "gender": gender, "consent": {"id": f"c_{sid}", **consent}}],
                     "events": _copy_for(evs, sid, (k * 2 + (gender == "male")) * 1000)}
             out = client.post("/v2/sync", json=body).json()

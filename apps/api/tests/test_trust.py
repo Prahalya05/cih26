@@ -108,7 +108,7 @@ def test_donor_paycheck_is_anonymous_and_needs_verified_need(api, people):
     assert api.post("/v2/sync", headers=people["s"], json={"device_id": "ph_s", "events": [
         {"id": "01KA0000000000000000000099", "student_id": "stu1", "device_id": "ph_s", "kind": "work_sample",
          "skill_id": "sk_stitching", "subskill_id": "ss_stitch_machine",
-         "payload": {"rubric_id": "rb_stitching", "scorer": "teacher", "scores": {"seams": 3}}, "created_at": NOW},
+         "payload": {"rubric_id": "rb_stitching", "scorer": "teacher", "scores": {"seams": 2}}, "created_at": NOW},
     ]}).status_code == 200
     assert api.post("/v2/docs/verify", headers=people["t"], json={
         "student_id": "stu1", "kind": "income_certificate", "ok": True, "income_inr": 200_000,

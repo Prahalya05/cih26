@@ -112,12 +112,14 @@ def request_otp(body: OtpIn):
     lh = login_hash(value)
     code = f"{secrets.randbelow(1_000_000):06d}"
     now = datetime.now(tz=timezone.utc)
+    provider = sms.get_sms_provider() if kind == "phone" else None
+    enforce_resend = (kind == "phone" and (provider is not None or sms.configured())) or not settings.OTP_DEMO
     with db.connect() as con:
         latest = con.execute(
             "select created_at from login_otp where login_hash = %s order by created_at desc limit 1",
             (lh,),
         ).fetchone()
-        if latest and (now - latest["created_at"]).total_seconds() < SMS_RESEND_SECONDS:
+        if enforce_resend and latest and (now - latest["created_at"]).total_seconds() < SMS_RESEND_SECONDS:
             raise HTTPException(429, f"Please wait {SMS_RESEND_SECONDS} seconds before asking for another code")
         daily = con.execute(
             "select count(*) as n from login_otp where login_hash = %s and created_at >= %s",
@@ -134,7 +136,6 @@ def request_otp(body: OtpIn):
         sent = _send_email(value, code)
         delivery = "email" if sent else "demo"
     else:
-        provider = sms.get_sms_provider()
         dlt_id = os.getenv("SMS_DLT_TEMPLATE_ID", "").strip() or None
         sent = bool(provider.send_otp(value, code, minutes=OTP_MINUTES, dlt_template_id=dlt_id)) if provider else sms.send_code(value, code, OTP_MINUTES)
         delivery = "sms" if sent else "demo"
@@ -388,33 +389,3 @@ def delete_me(dev: Device = Depends(auth.device)):
     with db.connect() as con:
         con.execute("delete from account where id = %s", (acc["id"],))
     return {"deleted": True}
-
-
-class PartnerStatusIn(BaseModel):
-    status: Literal["pending", "approved", "rejected"]
-
-
-@router.get("/admin/partners", summary="List partner (employer/funder) accounts for verification (admin only)")
-def list_partners(x_admin_token: str | None = Header(None)):
-    from .v1 import _admin
-    _admin(x_admin_token)
-    with db.connect() as con:
-        rows = con.execute(
-            "select id, role, name, org, org_status, created_at from account "
-            "where role in ('employer', 'funder') and disabled_at is null order by created_at desc"
-        ).fetchall()
-    return {"partners": [dict(r) for r in rows]}
-
-
-@router.patch("/admin/partners/{account_id}", summary="Approve or reject a partner (employer/funder) account (admin only)")
-def set_partner_status(account_id: str, body: PartnerStatusIn, x_admin_token: str | None = Header(None)):
-    from .v1 import _admin
-    _admin(x_admin_token)
-    with db.connect() as con:
-        row = con.execute(
-            "update account set org_status = %s where id = %s and role in ('employer', 'funder') returning id, role, org, org_status",
-            (body.status, account_id),
-        ).fetchone()
-    if not row:
-        raise HTTPException(404, "Partner account not found")
-    return dict(row)

@@ -15,7 +15,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -354,3 +354,33 @@ def public_profile(slug: str, response: Response):
             "on conflict (slug, day) do update set views = published_profile_views.views + 1",
             (slug,))
     return row["snapshot"]
+
+
+class PartnerStatusIn(BaseModel):
+    status: Literal["pending", "approved", "rejected"]
+
+
+@router.get("/admin/partners", summary="List partner (employer/funder) accounts for verification (admin only)")
+def list_partners(x_admin_token: str | None = Header(None)):
+    from .v1 import _admin
+    _admin(x_admin_token)
+    with db.connect() as con:
+        rows = con.execute(
+            "select id, role, name, org, org_status, created_at from account "
+            "where role in ('employer', 'funder') and disabled_at is null order by created_at desc"
+        ).fetchall()
+    return {"partners": [dict(r) for r in rows]}
+
+
+@router.patch("/admin/partners/{account_id}", summary="Approve or reject a partner (employer/funder) account (admin only)")
+def set_partner_status(account_id: str, body: PartnerStatusIn, x_admin_token: str | None = Header(None)):
+    from .v1 import _admin
+    _admin(x_admin_token)
+    with db.connect() as con:
+        row = con.execute(
+            "update account set org_status = %s where id = %s and role in ('employer', 'funder') returning id, role, org, org_status",
+            (body.status, account_id),
+        ).fetchone()
+    if not row:
+        raise HTTPException(404, "Partner account not found")
+    return dict(row)
