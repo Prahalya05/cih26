@@ -69,7 +69,7 @@ def _copy_for(events: list[dict], sid: str, base: int) -> list[dict]:
     """Same evidence for another student id, with fresh event ids."""
     new_ids = {e["id"]: ulid_at(e["created_at"], base + i) for i, e in enumerate(events)}
     return [{**e, "id": new_ids[e["id"]], "student_id": sid,
-             **({"rater_id": "t_sim"} if e.get("rater_id") == "buyer" else {}),
+             **({"rater_id": "t_sim"} if e.get("rater_id") else {}),
              **({"refers_to": new_ids[e["refers_to"]]} if e.get("refers_to") else {})} for e in events]
 
 
