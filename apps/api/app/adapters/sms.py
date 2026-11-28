@@ -10,7 +10,11 @@ from typing import Protocol
 
 import httpx
 
+from .. import settings
+
+API = "https://control.msg91.com/api/v5/otp"
 logger = logging.getLogger(__name__)
+log = logger
 TIMEOUT = 10.0
 
 
@@ -128,3 +132,26 @@ def get_sms_provider() -> SmsProvider | None:
         return TwilioSmsProvider.from_env()
     logger.warning("sms.unknown_provider: %s", name)
     return None
+
+
+def configured() -> bool:
+    return bool(settings.MSG91_AUTH_KEY and settings.MSG91_TEMPLATE_ID)
+
+
+def send_code(mobile10: str, code: str, minutes: int) -> bool:
+    """mobile10: a normalised 10-digit Indian number (accounts.normalise)."""
+    if not configured():
+        return False
+    try:
+        r = httpx.post(API, params={"template_id": settings.MSG91_TEMPLATE_ID, "mobile": f"91{mobile10}",
+                                    "otp": code, "otp_expiry": minutes},
+                       headers={"authkey": settings.MSG91_AUTH_KEY}, timeout=10)
+        r.raise_for_status()
+        ok = (r.json() or {}).get("type") == "success"
+    except (httpx.HTTPError, ValueError) as e:
+        # Never log the number or the code.
+        log.warning("SMS sign-in code not sent: %s", type(e).__name__)
+        return False
+    if not ok:
+        log.warning("SMS sign-in code not sent: provider did not report success")
+    return ok

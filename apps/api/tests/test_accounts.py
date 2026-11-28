@@ -221,3 +221,144 @@ def test_sms_fake_provider_resend_limit_and_daily_cap(api, pg, monkeypatch):
 
     r_cap = api.post("/v2/auth/otp", json={"login": "9876501234"})
     assert r_cap.status_code == 429
+
+# ---------- real delivery (SMS / email) and signing in again after a long gap ----------
+
+def test_phone_code_goes_by_sms_when_set_up(api, monkeypatch):
+    from app import settings
+    from app.adapters import sms
+    sent = []
+    monkeypatch.setattr(settings, "MSG91_AUTH_KEY", "k")
+    monkeypatch.setattr(settings, "MSG91_TEMPLATE_ID", "t")
+    monkeypatch.setattr(sms, "send_code", lambda mobile, code, minutes: sent.append((mobile, code)) or True)
+    out = api.post("/v2/auth/otp", json={"login": "+91 98765 43210"}).json()
+    assert out["delivery"] == "sms" and "demo_code" not in out
+    assert sent and sent[0][0] == "9876543210" and len(sent[0][1]) == 6
+
+
+def test_no_provider_and_demo_off_refuses(api, monkeypatch):
+    from app import settings
+    monkeypatch.setattr(settings, "OTP_DEMO", False)
+    assert api.post("/v2/auth/otp", json={"login": "9876500000"}).status_code == 503
+
+
+def test_sms_send_failure_is_quiet(monkeypatch):
+    import httpx
+    from app import settings
+    from app.adapters import sms
+    monkeypatch.setattr(settings, "MSG91_AUTH_KEY", "k")
+    monkeypatch.setattr(settings, "MSG91_TEMPLATE_ID", "t")
+
+    def boom(*a, **kw):
+        raise httpx.ConnectError("down")
+    monkeypatch.setattr(httpx, "post", boom)
+    assert sms.send_code("9876543210", "123456", 10) is False
+
+
+def _age_device(pg, device_id, days):
+    with psycopg.connect(pg, autocommit=True) as con:
+        con.execute("update device set last_seen_at = now() - make_interval(days => %s) where id = %s", (days, device_id))
+
+
+def test_idle_sign_in_needs_a_new_code(api, pg):
+    tok = sign_in(api, "idle@x.org", device="ph_idle", role="funder", name="Fund", privacy_ok=True).json()["token"]
+    h = {"Authorization": f"Bearer {tok}"}
+    _age_device(pg, "ph_idle", 29)
+    assert api.get("/v2/auth/me", headers=h).status_code == 200      # 29 days: still fine, and the clock restarts
+    _age_device(pg, "ph_idle", 31)
+    r = api.get("/v2/auth/me", headers=h)
+    assert r.status_code == 401 and r.json()["detail"]["code"] == "session_idle"
+    assert api.get("/v2/auth/me", headers=h).status_code == 401      # the old token stays dead
+    tok2 = sign_in(api, "idle@x.org", device="ph_idle").json()["token"]  # same phone signs in again with a new code
+    assert api.get("/v2/auth/me", headers={"Authorization": f"Bearer {tok2}"}).status_code == 200
+
+
+def test_use_keeps_a_sign_in_alive(api, pg):
+    tok = sign_in(api, "busy@x.org", device="ph_busy", role="funder", name="Fund", privacy_ok=True).json()["token"]
+    h = {"Authorization": f"Bearer {tok}"}
+    _age_device(pg, "ph_busy", 20)
+    assert api.get("/v2/auth/me", headers=h).status_code == 200
+    with psycopg.connect(pg) as con:
+        age = con.execute("select now() - last_seen_at < interval '1 hour' from device where id = 'ph_busy'").fetchone()[0]
+    assert age
+
+
+def test_class_code_phones_never_idle_out(api, pg):
+    r = api.post("/v2/devices", json={"code": "CLS-1", "device_id": "ph_class"})
+    h = {"Authorization": f"Bearer {r.json()['token']}"}
+    _age_device(pg, "ph_class", 400)
+    assert api.post("/v2/sync", headers=h, json={"device_id": "ph_class", "events": [], "students": [],
+                                                  "student_ids": [], "cursor": 0}).status_code == 200
+def test_one_student_account_holds_up_to_three_profiles(api, pg):
+    """A student account may hold up to STUDENT_PROFILES_MAX (3) profiles; a 4th, or another account's, is refused."""
+    me = sign_in(api, "9000000901", device="ph_m", role="student", mode="school", name="Meena", join_code="CLS-1", privacy_ok=True).json()
+    other = sign_in(api, "9000000902", device="ph_o", role="student", mode="school", name="Other", join_code="CLS-1", privacy_ok=True).json()
+    h, ho = {"Authorization": f"Bearer {me['token']}"}, {"Authorization": f"Bearer {other['token']}"}
+    consent = {"id": "c_m", "scopes": ["assess"], "method": "paper_form", "granted_at": 1763000000000}
+
+    def sync(headers, device, sid):
+        return api.post("/v2/sync", headers=headers, json={
+            "device_id": device, "students": [{"id": sid, "name": sid, "facilitator_code": "CLS-1", "consent": {**consent, "id": f"c_{sid}"}}],
+            "events": [{"id": f"01KA00000000000000000009{'ABCD'.index(sid[-1].upper())}0", "student_id": sid, "device_id": device, "kind": "self_report",
+                        "skill_id": "sk_stitching", "payload": {"source": "tap"}, "created_at": 1763000000000}]})
+
+    for sid in ("stu_pa", "stu_pb", "stu_pc"):
+        assert sync(h, "ph_m", sid).status_code == 200
+    acc = api.get("/v2/auth/me", headers=h).json()
+    assert acc["student_ids"] == ["stu_pa", "stu_pb", "stu_pc"] and acc["student_id"] == "stu_pa"
+    assert acc["student_profiles_max"] == 3
+    # a 4th profile is refused, by sync and by the link endpoint
+    sync(h, "ph_m", "stu_pd")
+    assert "stu_pd" not in api.get("/v2/auth/me", headers=h).json()["student_ids"]
+    assert api.post("/v2/auth/me/student", headers=h, json={"student_id": "stu_pd"}).status_code == 409
+    # her own profiles are open to her; another account cannot take or read them
+    assert api.get("/v2/docs/stu_pb", headers=h).status_code != 403
+    assert api.get("/v2/docs/stu_pb", headers=ho).status_code == 403
+    assert api.post("/v2/auth/me/student", headers=ho, json={"student_id": "stu_pc"}).status_code == 409
+    # signing in on a new phone restores each profile, including a later one
+    again = sign_in(api, "9000000901", device="ph_m2").json()
+    h2 = {"Authorization": f"Bearer {again['token']}"}
+    assert api.get("/v2/auth/me/profile?student_id=stu_pc", headers=h2).json()["student"]["id"] == "stu_pc"
+    assert api.get("/v2/auth/me/profile", headers=h2).json()["student"]["id"] == "stu_pa"
+    assert api.get("/v2/auth/me/profile?student_id=stu_pd", headers=h2).json()["student"] is None  # not hers
+    # erasing a profile also removes its link, so there is room again
+    assert api.request("DELETE", "/v2/student/stu_pa", headers=h, json={"confirmed_by": "guardian"}).json()["deleted"] is True
+    after = api.get("/v2/auth/me", headers=h).json()
+    assert after["student_ids"] == ["stu_pb", "stu_pc"] and after["student_id"] == "stu_pb"
+
+
+def test_email_code_goes_by_brevo_when_set_up(api, monkeypatch):
+    """Where SMTP ports are blocked (free Render), email codes go over HTTPS through Brevo."""
+    import httpx
+    from app import settings
+    from app.adapters import brevo
+    sent = []
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        sent.append((url, json, headers))
+        return httpx.Response(201, json={"messageId": "m1"}, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(settings, "BREVO_API_KEY", "key")
+    monkeypatch.setattr(settings, "MAIL_FROM", "team@example.org")
+    monkeypatch.setattr(brevo.httpx, "post", fake_post)
+    out = api.post("/v2/auth/otp", json={"login": "meena@example.org"}).json()
+    assert out["delivery"] == "email" and "demo_code" not in out
+    url, body, headers = sent[0]
+    assert url == brevo.API and headers["api-key"] == "key"
+    assert body["to"] == [{"email": "meena@example.org"}] and body["sender"]["email"] == "team@example.org"
+    assert len(body["subject"].split(": ")[1]) == 6  # the 6-digit code
+
+
+def test_brevo_failure_falls_back_to_demo(api, monkeypatch):
+    import httpx
+    from app import settings
+    from app.adapters import brevo
+
+    def down(url, json=None, headers=None, timeout=None):
+        raise httpx.ConnectTimeout("down")
+
+    monkeypatch.setattr(settings, "BREVO_API_KEY", "key")
+    monkeypatch.setattr(settings, "MAIL_FROM", "team@example.org")
+    monkeypatch.setattr(brevo.httpx, "post", down)
+    out = api.post("/v2/auth/otp", json={"login": "meena@example.org"}).json()
+    assert out["delivery"] == "demo" and len(out["demo_code"]) == 6  # OTP_DEMO is on in tests

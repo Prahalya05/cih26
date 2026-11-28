@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { evaluateAll, payCheck, recommend } from "../src/index.ts";
+import { evaluateAll, payCheck, recommend, trustScore } from "../src/index.ts";
 import { loadKb } from "./loadKb.ts";
 
 const kb = loadKb();
@@ -31,5 +31,11 @@ test("eligibility gives the same result as Python", () => {
 test("payCheck gives the same result as Python", () => {
   for (const { input, result } of golden.paycheck) {
     assert.deepEqual(payCheck(input), result, JSON.stringify(input));
+  }
+});
+
+test("video trust score gives the same result as Python", () => {
+  for (const { counts, seconds, result } of golden.trust_score) {
+    assert.deepEqual(trustScore(counts, seconds), result, JSON.stringify({ counts, seconds }));
   }
 });

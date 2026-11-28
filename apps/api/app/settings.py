@@ -34,6 +34,8 @@ DB_POOL_TIMEOUT = float(os.getenv("DB_POOL_TIMEOUT", "10"))
 AUTH_SECRET = os.getenv("AUTH_SECRET", "dev-only-auth-secret-change-me")
 DEV_PII_KEY = "dev-only-pii-key-change-me"
 OTP_DEMO = os.getenv("OTP_DEMO", "1") == "1"
+# How many student profiles one student account may hold (app/auth.py, migration 0016).
+STUDENT_PROFILES_MAX = int(os.getenv("STUDENT_PROFILES_MAX", "3"))
 DEMO_MODE = os.getenv("DEMO_MODE", "1" if OTP_DEMO else "0") == "1"
 PII_KEY = os.getenv("PII_KEY", "") or (DEV_PII_KEY if (OTP_DEMO or DEMO_MODE) else "")
 
@@ -61,5 +63,13 @@ SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
 SMTP_USER = os.getenv("SMTP_USER", "")
 SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 SMTP_FROM = os.getenv("SMTP_FROM", SMTP_USER)
+# Email codes over HTTPS through Brevo (app/adapters/brevo.py): needed where SMTP ports are blocked, like free Render.
+BREVO_API_KEY = os.getenv("BREVO_API_KEY", "")
+MAIL_FROM = os.getenv("MAIL_FROM", SMTP_FROM)  # a sender address verified in Brevo
+# SMS codes for phone numbers (app/adapters/sms.py). Without these, phone codes are shown on screen in demo mode.
+MSG91_AUTH_KEY = os.getenv("MSG91_AUTH_KEY", "")
+MSG91_TEMPLATE_ID = os.getenv("MSG91_TEMPLATE_ID", "")  # a DLT-approved OTP template that contains ##OTP##
+# A signed-in phone that has not reached the server for this many days must sign in again with a new code.
+SESSION_IDLE_DAYS = int(os.getenv("SESSION_IDLE_DAYS", "30"))
 APPLY_RATER_LENIENCY = os.getenv("APPLY_RATER_LENIENCY", "0") == "1"
 ORDER_OTP_THRESHOLD_INR = int(os.getenv("ORDER_OTP_THRESHOLD_INR", "500"))

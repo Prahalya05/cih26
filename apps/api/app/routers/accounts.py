@@ -1,6 +1,6 @@
 """Sign-in for everyone: phone number or email plus a one-time code.
 
-    POST /v2/auth/otp      {login}                       -> sends a 6-digit code (or shows it, in demo mode)
+    POST /v2/auth/otp      {login}                       -> sends a 6-digit code by email or SMS (or shows it, in demo mode)
     POST /v2/auth/verify   {login, code, device_id, ...} -> signs in (or signs up) and returns a device token
     GET  /v2/auth/me                                     -> who this phone is signed in as
     POST /v2/auth/logout                                 -> the token stops working
@@ -9,6 +9,10 @@ Rules (also in packages/engine/src/registry.ts as rule.otp):
 - A code is 6 digits, lives 10 minutes, allows 5 tries, and works once. Only its hash is stored.
 - Asking for codes is rate limited per address, and a new code for the same login replaces the old ones.
 - The phone number or email is never stored in readable form: accounts are found by an HMAC of it.
+- Codes go to emails by Brevo (HTTPS, adapters/brevo.py) or SMTP, and to mobile numbers by SMS (adapters/sms.py). If neither is set up, demo mode shows the
+  code on screen; with OTP_DEMO=0 the request is refused instead.
+- A code is needed at every sign-up and sign-in, and again after SESSION_IDLE_DAYS (default 30) without reaching the
+  server: the old token stops working (auth.py) and the phone shows the sign-in screen.
 - New students and teachers need their school's class or teacher code; the role comes from that code,
   never from what the phone asks for. Donors and employers get no school, so they never see student rows.
 """
@@ -30,6 +34,7 @@ from pydantic import BaseModel, Field
 from .. import auth, db, settings
 from ..adapters import sms
 from ..auth import Device
+from ..adapters import brevo, sms
 from ..ratelimit import limit
 from ..schemas import new_ulid
 
@@ -76,6 +81,9 @@ def _code_hash(lh: str, code: str) -> str:
 
 
 def _send_email(to: str, code: str) -> bool:
+    # Brevo over HTTPS first when set up (works where SMTP ports are blocked), else SMTP.
+    if brevo.configured():
+        return brevo.send_code(to, code, OTP_MINUTES)
     if not (settings.SMTP_HOST and settings.SMTP_USER):
         return False
     msg = EmailMessage()
@@ -128,7 +136,7 @@ def request_otp(body: OtpIn):
     else:
         provider = sms.get_sms_provider()
         dlt_id = os.getenv("SMS_DLT_TEMPLATE_ID", "").strip() or None
-        sent = bool(provider and provider.send_otp(value, code, minutes=OTP_MINUTES, dlt_template_id=dlt_id))
+        sent = bool(provider.send_otp(value, code, minutes=OTP_MINUTES, dlt_template_id=dlt_id)) if provider else sms.send_code(value, code, OTP_MINUTES)
         delivery = "sms" if sent else "demo"
     out = {"sent_to": mask(kind, value), "kind": kind, "new_account": known is None,
            "delivery": delivery, "minutes": OTP_MINUTES}
@@ -184,7 +192,10 @@ def _public(acc: dict, con=None) -> dict:
     return {"id": acc["id"], "role": acc["role"], "name": acc["name"], "org": acc.get("org"),
             "org_status": acc.get("org_status", "pending"), "login": acc["login_masked"],
             "school_id": acc.get("school_id"), "school_kind": school_kind, "school_name": school_name,
-            "class_code": acc.get("class_code"), "student_id": acc.get("student_id")}
+            "class_code": acc.get("class_code"), "student_id": acc.get("student_id"),
+            "student_ids": sorted(auth.linked_students(con, acc["id"])) if acc["role"] == "student" and con is not None
+            else [acc["student_id"]] if acc.get("student_id") else [],
+            "student_profiles_max": settings.STUDENT_PROFILES_MAX}
 
 
 @router.post("/verify", summary="Check the code; sign in, or create the account on first sign-in",
@@ -221,9 +232,10 @@ def _sign_in(body: VerifyIn, kind: str, value: str, lh: str, otp_id: int) -> dic
         if old and old["revoked_at"] is not None:
             raise HTTPException(403, "This phone has been switched off; ask the school")
         token = auth.new_token()
-        con.execute("insert into device(id, school_id, role, token_hash, account_id) values (%s, %s, %s, %s, %s) "
+        con.execute("insert into device(id, school_id, role, token_hash, account_id, last_seen_at) "
+                    "values (%s, %s, %s, %s, %s, now()) "
                     "on conflict (id) do update set school_id = excluded.school_id, role = excluded.role, "
-                    "token_hash = excluded.token_hash, account_id = excluded.account_id",
+                    "token_hash = excluded.token_hash, account_id = excluded.account_id, last_seen_at = now()",
                     (body.device_id, acc["school_id"], acc["role"], auth.hash_token(token), acc["id"]))
         con.execute("update account set last_login_at = now() where id = %s", (acc["id"],))
         return {"token": token, "account": _public(acc, con)}
@@ -284,15 +296,15 @@ class LinkIn(BaseModel):
     student_id: str = Field(min_length=4, max_length=100)
 
 
-@router.post("/me/student", summary="A student account remembers its own profile (so another phone can find it)")
+@router.post("/me/student", summary="A student account remembers one of its profiles (up to STUDENT_PROFILES_MAX)")
 def link_student(body: LinkIn, dev: Device = Depends(auth.role_in("student"))):
     acc = _account(dev)
     with db.connect() as con:
-        taken = con.execute("select id from account where student_id = %s and id <> %s",
-                            (body.student_id, acc["id"])).fetchone()
-        if taken:
-            raise HTTPException(409, "That student profile belongs to another account")
-        con.execute("update account set student_id = %s where id = %s", (body.student_id, acc["id"]))
+        result = auth.link_student(con, acc["id"], body.student_id)
+    if result == "taken":
+        raise HTTPException(409, "That student profile belongs to another account")
+    if result == "full":
+        raise HTTPException(409, f"This account already has {settings.STUDENT_PROFILES_MAX} student profiles")
     return {"ok": True}
 
 
@@ -325,9 +337,12 @@ def link_school(body: SchoolLinkIn, dev: Device = Depends(auth.role_in("student"
 
 
 @router.get("/me/profile", summary="A signed-in student's own synced profile and events (for signing in on another device)")
-def my_profile(dev: Device = Depends(auth.role_in("student"))):
+def my_profile(student_id: str | None = None, dev: Device = Depends(auth.role_in("student"))):
     acc = _account(dev)
-    sid = acc.get("student_id")
+    with db.connect() as con:
+        mine = auth.linked_students(con, acc["id"])
+    # one of her own profiles (?student_id=...), or her first one
+    sid = student_id if student_id in mine else (None if student_id else acc.get("student_id"))
     if not sid or not dev.schools:
         return {"student": None, "actions": [], "events": []}
     from .v2 import _row_to_event
