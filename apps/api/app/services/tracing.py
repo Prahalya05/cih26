@@ -19,6 +19,7 @@ EVIDENCE_WEIGHTS = {
     "order_unconfirmed": 1, "order_confirmed_no_otp": 1, "order_confirmed": 2,
 }
 MAX_CONFIRMED_ORDERS = 5
+MAX_ORDERS_PER_BUYER = 2
 HALF_LIFE_SAID = 365
 HALF_LIFE_SHOWN = 730
 LEARN_PER_WEEK = 0.05
@@ -168,6 +169,7 @@ def _pieces(events: list[dict], g: dict, opts: dict) -> list[dict]:
             groups.setdefault(f"{e['subskill_id']}|{math.floor(e['created_at'] / DAY)}", []).append(e)
     group_end = {lst[-1]["id"]: key for key, lst in groups.items()}
     confirmed_orders: dict[str, int] = {}
+    buyer_counts: dict[str, int] = {}
 
     for e in srt:
         p = e.get("payload") or {}
@@ -232,6 +234,16 @@ def _pieces(events: list[dict], g: dict, opts: dict) -> list[dict]:
                     good = p.get("quality") is True
                     lik = ORDER_GOOD if good and p.get("rehire") is True else ORDER_OK if good else ORDER_POOR
                     otp_or_teacher = p.get("buyer_phone_verified") is True or p.get("verified_by") == "teacher"
+                    bhmac = p.get("buyer_hmac") if isinstance(p.get("buyer_hmac"), str) and p.get("buyer_hmac") else None
+                    over_buyer = bhmac is not None and buyer_counts.get(bhmac, 0) >= MAX_ORDERS_PER_BUYER
+                    if over_buyer:
+                        pieces.append({**base, "kind": "order_buyer_capped", "units": units, "lik": ORDER_UNCONFIRMED,
+                                       "weight": 0, "said": False, "shown": False, "paid": False,
+                                       "undo": {"lik": ORDER_UNCONFIRMED, "weight": EVIDENCE_WEIGHTS["order_unconfirmed"],
+                                                "at": target["created_at"]}})
+                        continue
+                    if bhmac is not None:
+                        buyer_counts[bhmac] = buyer_counts.get(bhmac, 0) + 1
                     base_w = EVIDENCE_WEIGHTS["order_confirmed"] if otp_or_teacher else EVIDENCE_WEIGHTS["order_confirmed_no_otp"]
                     weight = base_w if n < MAX_CONFIRMED_ORDERS else 0
                     confirmed_orders[key] = n + 1

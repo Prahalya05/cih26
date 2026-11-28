@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import os
 import re
 import secrets
 import smtplib
@@ -23,10 +24,11 @@ from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from .. import auth, db, settings
+from ..adapters import sms
 from ..auth import Device
 from ..ratelimit import limit
 from ..schemas import new_ulid
@@ -35,6 +37,8 @@ router = APIRouter(prefix="/v2/auth", tags=["sign-in"])
 
 OTP_MINUTES = 10
 OTP_TRIES = 5
+SMS_RESEND_SECONDS = 30
+SMS_DAILY_CAP = int(os.getenv("SMS_DAILY_CAP", "5"))
 ROLES = ("student", "teacher", "funder", "employer")
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[a-z]{2,}$", re.I)
 
@@ -101,14 +105,33 @@ def request_otp(body: OtpIn):
     code = f"{secrets.randbelow(1_000_000):06d}"
     now = datetime.now(tz=timezone.utc)
     with db.connect() as con:
+        latest = con.execute(
+            "select created_at from login_otp where login_hash = %s order by created_at desc limit 1",
+            (lh,),
+        ).fetchone()
+        if latest and (now - latest["created_at"]).total_seconds() < SMS_RESEND_SECONDS:
+            raise HTTPException(429, f"Please wait {SMS_RESEND_SECONDS} seconds before asking for another code")
+        daily = con.execute(
+            "select count(*) as n from login_otp where login_hash = %s and created_at >= %s",
+            (lh, now - timedelta(hours=24)),
+        ).fetchone()["n"]
+        if daily >= SMS_DAILY_CAP:
+            raise HTTPException(429, "Daily sign-in code limit reached; try again tomorrow")
         # one live code per login: asking again kills the older ones
         con.execute("update login_otp set used_at = %s where login_hash = %s and used_at is null", (now, lh))
         con.execute("insert into login_otp(login_hash, code_hash, expires_at) values (%s, %s, %s)",
                     (lh, _code_hash(lh, code), now + timedelta(minutes=OTP_MINUTES)))
         known = con.execute("select role, name from account where login_hash = %s and disabled_at is null", (lh,)).fetchone()
-    sent = kind == "email" and _send_email(value, code)
+    if kind == "email":
+        sent = _send_email(value, code)
+        delivery = "email" if sent else "demo"
+    else:
+        provider = sms.get_sms_provider()
+        dlt_id = os.getenv("SMS_DLT_TEMPLATE_ID", "").strip() or None
+        sent = bool(provider and provider.send_otp(value, code, minutes=OTP_MINUTES, dlt_template_id=dlt_id))
+        delivery = "sms" if sent else "demo"
     out = {"sent_to": mask(kind, value), "kind": kind, "new_account": known is None,
-           "delivery": "email" if sent else "demo", "minutes": OTP_MINUTES}
+           "delivery": delivery, "minutes": OTP_MINUTES}
     if not sent:
         if not settings.OTP_DEMO:
             raise HTTPException(503, "Sign-in codes cannot be sent right now")
@@ -158,7 +181,8 @@ def _public(acc: dict, con=None) -> dict:
                 sc = c2.execute("select name, kind from school where id = %s", (acc["school_id"],)).fetchone()
         if sc:
             school_kind, school_name = sc["kind"], sc["name"]
-    return {"id": acc["id"], "role": acc["role"], "name": acc["name"], "org": acc.get("org"), "login": acc["login_masked"],
+    return {"id": acc["id"], "role": acc["role"], "name": acc["name"], "org": acc.get("org"),
+            "org_status": acc.get("org_status", "pending"), "login": acc["login_masked"],
             "school_id": acc.get("school_id"), "school_kind": school_kind, "school_name": school_name,
             "class_code": acc.get("class_code"), "student_id": acc.get("student_id")}
 
@@ -227,11 +251,12 @@ def _create_account(con, body: VerifyIn, kind: str, value: str, lh: str) -> dict
         if jc["role"] != body.role:
             raise HTTPException(400, "That is not a teacher code" if body.role == "teacher" else "That is a teacher code; choose Teacher")
         school_id, class_code = jc["school_id"], jc["class_code"]
+    org_status = "pending" if body.role in ("funder", "employer") else "approved"
     acc = {"id": f"acc_{new_ulid()}", "role": body.role, "login_hash": lh, "login_kind": kind,
            "login_masked": mask(kind, value), "name": body.name.strip(), "org": (body.org or "").strip() or None,
-           "school_id": school_id, "class_code": class_code, "student_id": None}
-    con.execute("insert into account(id, role, login_hash, login_kind, login_masked, name, org, school_id, class_code, privacy_ok_at) "
-                "values (%(id)s, %(role)s, %(login_hash)s, %(login_kind)s, %(login_masked)s, %(name)s, %(org)s, %(school_id)s, "
+           "org_status": org_status, "school_id": school_id, "class_code": class_code, "student_id": None}
+    con.execute("insert into account(id, role, login_hash, login_kind, login_masked, name, org, org_status, school_id, class_code, privacy_ok_at) "
+                "values (%(id)s, %(role)s, %(login_hash)s, %(login_kind)s, %(login_masked)s, %(name)s, %(org)s, %(org_status)s, %(school_id)s, "
                 "%(class_code)s, now())", acc)
     return acc
 
@@ -348,3 +373,33 @@ def delete_me(dev: Device = Depends(auth.device)):
     with db.connect() as con:
         con.execute("delete from account where id = %s", (acc["id"],))
     return {"deleted": True}
+
+
+class PartnerStatusIn(BaseModel):
+    status: Literal["pending", "approved", "rejected"]
+
+
+@router.get("/admin/partners", summary="List partner (employer/funder) accounts for verification (admin only)")
+def list_partners(x_admin_token: str | None = Header(None)):
+    from .v1 import _admin
+    _admin(x_admin_token)
+    with db.connect() as con:
+        rows = con.execute(
+            "select id, role, name, org, org_status, created_at from account "
+            "where role in ('employer', 'funder') and disabled_at is null order by created_at desc"
+        ).fetchall()
+    return {"partners": [dict(r) for r in rows]}
+
+
+@router.patch("/admin/partners/{account_id}", summary="Approve or reject a partner (employer/funder) account (admin only)")
+def set_partner_status(account_id: str, body: PartnerStatusIn, x_admin_token: str | None = Header(None)):
+    from .v1 import _admin
+    _admin(x_admin_token)
+    with db.connect() as con:
+        row = con.execute(
+            "update account set org_status = %s where id = %s and role in ('employer', 'funder') returning id, role, org, org_status",
+            (body.status, account_id),
+        ).fetchone()
+    if not row:
+        raise HTTPException(404, "Partner account not found")
+    return dict(row)

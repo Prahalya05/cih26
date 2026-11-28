@@ -9,7 +9,12 @@ from __future__ import annotations
 
 IDENTITY_RULE = {"maxFaceDistance": 0.5, "minMatchedShare": 0.6, "livenessRequired": True}
 AUTOCONFIRM_RULE = {"minKappa": 0.6, "maxCannotSee": 0.2, "auditShare": 0.1}
-PAYCHECK_RULE = {"maxIncomeInr": 250_000, "needDocs": ["income_certificate", "ration_card_bpl", "scholarship_letter"]}
+PAYCHECK_RULE = {
+    "maxIncomeInr": 150_000,
+    "minNeedSignals": 2,
+    "incomeTolerance": 0.10,
+    "needDocs": ["income_certificate", "ration_card_bpl", "scholarship_letter"],
+}
 OVERRIDE_MIN_REASON = 8
 
 
@@ -19,6 +24,9 @@ def identity_check(x: dict) -> dict:
     why = [f"liveness: asked {liveness.get('asked')}, saw {liveness.get('seen')} {'✓' if live else '✗'}" if liveness else "liveness: not done ?"]
     if not x.get("enrolled"):
         why.append("no face enrolled → cannot compare ?")
+        return {"status": "unknown", "matched_share": 0, "best_distance": None, "liveness_ok": live, "why": why}
+    if x.get("witnessed") is False:
+        why.append("face enrolment not witnessed by a teacher → unknown ?")
         return {"status": "unknown", "matched_share": 0, "best_distance": None, "liveness_ok": live, "why": why}
     d = [float(v) for v in x.get("distances") or []]
     sampled = int(x.get("sampled") or 0)
@@ -83,24 +91,81 @@ def overrides(events: list[dict]) -> dict[str, dict]:
 def pay_check(x: dict) -> dict:
     s = x["skill"]
     skill_ok = s["level"] >= s["needLevel"] and s["performance"] and not s["overriddenUp"]
-    doc_ok = any(d in PAYCHECK_RULE["needDocs"] for d in x.get("verified_docs") or [])
-    income = x.get("income_inr")
-    income_ok = None if income is None else income <= PAYCHECK_RULE["maxIncomeInr"]
+    cap = int(x["max_income_inr"]) if x.get("max_income_inr") is not None else PAYCHECK_RULE["maxIncomeInr"]
+    verified_set = set(x.get("verified_docs") or [])
+    need_docs = [d for d in PAYCHECK_RULE["needDocs"] if d in verified_set]
+    home_visit = bool(x.get("home_visit"))
+    signals = [*need_docs, *(["home_visit"] if home_visit else [])]
+    signals_ok = len(signals) >= PAYCHECK_RULE["minNeedSignals"]
+
+    doc_income = x.get("income_inr")
+    phone_income = x.get("phone_income_inr")
+    phone_agrees = False
+    if doc_income is not None:
+        effective_income = doc_income
+        if phone_income is not None:
+            phone_agrees = (doc_income == 0 and phone_income == 0) or (
+                doc_income > 0 and abs(phone_income - doc_income) <= PAYCHECK_RULE["incomeTolerance"] * doc_income
+            )
+            phone_note = "phone agrees" if phone_agrees else "phone ignored (>10% diff)"
+        else:
+            phone_note = None
+    else:
+        effective_income = None
+        phone_note = "phone ignored (no verified doc)" if phone_income is not None else None
+
+    income_ok = None if effective_income is None else effective_income <= cap
+    need_ok = False if income_ok is False else (True if signals_ok else None)
     ident = x.get("identity", "unknown")
+    sig_str = ", ".join(signals) if signals else "none"
+    need_detail = (
+        f"signals {len(signals)}/{PAYCHECK_RULE['minNeedSignals']} ({sig_str}); "
+        f"verified income ₹{f'{effective_income:,}' if effective_income is not None else '?'} ≤ ₹{cap:,}"
+        + (f" ({phone_note})" if phone_note else "")
+    )
     checks = [
         {"name": "skill", "ok": skill_ok,
          "detail": f"level {s['level']} ≥ {s['needLevel']}, shown by her own work"
                    + ("" if s["performance"] else " (no performance evidence)")
                    + (" (raised by override: not proof)" if s["overriddenUp"] else "")},
-        {"name": "need", "ok": False if income_ok is False else (True if doc_ok else None),
-         "detail": f"income ₹{income if income is not None else '?'} ≤ ₹{PAYCHECK_RULE['maxIncomeInr']:,} and a teacher saw "
-                   f"one of {', '.join(PAYCHECK_RULE['needDocs'])} ({'seen' if doc_ok else 'not yet'})"},
+        {"name": "need", "ok": need_ok, "detail": need_detail},
         {"name": "consent", "ok": bool(x.get("consent_share")), "detail": "her family agreed to share her proof with funders"},
         {"name": "identity", "ok": True if ident in ("verified", "not_needed") else (False if ident == "mismatch" else None),
          "detail": f"the person in her task video is her ({ident})"},
         {"name": "once", "ok": not x.get("already_paid"), "detail": "not already paid for this milestone"},
     ]
+    reasons: list[dict] = []
+    if skill_ok:
+        reasons.append({"key": "pc_r_skill_ok", "params": {"level": s["level"], "needLevel": s["needLevel"]}})
+    elif s["overriddenUp"]:
+        reasons.append({"key": "pc_r_skill_override"})
+    elif not s["performance"]:
+        reasons.append({"key": "pc_r_skill_no_perf"})
+    else:
+        reasons.append({"key": "pc_r_skill_low", "params": {"level": s["level"], "needLevel": s["needLevel"]}})
+
+    reasons.append({"key": "pc_r_need_signals", "params": {"count": len(signals), "min": PAYCHECK_RULE["minNeedSignals"]}})
+    for d in need_docs:
+        reasons.append({"key": f"pc_r_sig_{d}"})
+    if home_visit:
+        reasons.append({"key": "pc_r_sig_home_visit"})
+
+    if doc_income is not None:
+        reasons.append({"key": "pc_r_income_ok" if income_ok else "pc_r_income_high",
+                        "params": {"income": f"{doc_income:,}", "cap": f"{cap:,}"}})
+        if phone_income is not None:
+            reasons.append({"key": "pc_r_phone_agrees" if phone_agrees else "pc_r_phone_mismatch",
+                            "params": {"phone": f"{phone_income:,}"}})
+    elif phone_income is not None:
+        reasons.append({"key": "pc_r_phone_ignored", "params": {"phone": f"{phone_income:,}"}})
+    else:
+        reasons.append({"key": "pc_r_income_missing", "params": {"cap": f"{cap:,}"}})
+
+    reasons.append({"key": "pc_r_consent_ok" if x.get("consent_share") else "pc_r_consent_no"})
+    reasons.append({"key": f"pc_r_identity_{ident}"})
+    reasons.append({"key": "pc_r_once_no" if x.get("already_paid") else "pc_r_once_ok"})
+
     ok = all(c["ok"] is True for c in checks)
     why = [f"{c['name']}: {c['detail']} {'?' if c['ok'] is None else '✓' if c['ok'] else '✗'}" for c in checks]
     why.append("→ may be paid" if ok else "→ hold: not every check passed")
-    return {"ok": ok, "checks": checks, "why": why}
+    return {"ok": ok, "checks": checks, "why": why, "reasons": reasons}

@@ -13,7 +13,8 @@ import { raterId, recordEvent } from "../lib/events";
 import { useT, type StringKey } from "../lib/i18n";
 import { kb } from "../lib/kb";
 import type { Analysis } from "../lib/profile";
-import { fetchDocs, verifyDoc, type DocRow } from "../lib/docs";
+import { isError } from "../lib/auth";
+import { confirmHomeVisit, fetchDocsState, verifyDoc, type DocRow } from "../lib/docs";
 import { emit } from "../lib/xray";
 import { Icon } from "./Icon";
 import { Button, Pill } from "./ui";
@@ -73,17 +74,29 @@ export function OverridePanel({ s, profile }: { s: Student; profile?: Profile })
 export function DocsPanel({ s }: { s: Student }) {
   const { t } = useT();
   const [docs, setDocs] = useState<Record<string, DocRow>>({});
+  const [homeVisit, setHomeVisit] = useState(false);
   const [income, setIncome] = useState("");
-  useEffect(() => { void fetchDocs(s.id).then(setDocs); }, [s.id]);
+  const reload = () => void fetchDocsState(s.id).then((res) => { setDocs(res.docs); setHomeVisit(res.home_visit); });
+  useEffect(reload, [s.id]);
   const rows = Object.values(docs);
-  if (!rows.length) return null;
   const decide = async (kind: DocKind, ok: boolean) => {
     const r = await verifyDoc(s.id, kind, ok, kind === "income_certificate" && income ? Number(income) : undefined);
-    if (!("error" in (r as object))) setDocs(await fetchDocs(s.id));
+    if (!("error" in (r as object))) reload();
+  };
+  const toggleVisit = async () => {
+    const r = await confirmHomeVisit(s.id, !homeVisit);
+    if (!isError(r)) setHomeVisit(r.home_visit);
   };
   return (
     <div>
       <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-muted"><Icon name="clipboard" className="size-4" />{t("documents")}</p>
+      <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-line p-2.5 text-sm">
+        <span className="font-medium">{t("homeVisitLabel")}</span>
+        <button onClick={() => void toggleVisit()}
+          className={`min-h-9 rounded-lg px-3 text-xs font-bold ${homeVisit ? "bg-good-soft text-good" : "bg-brand-soft text-brand"}`}>
+          {homeVisit ? `✓ ${t("homeVisitDone")}` : t("homeVisitConfirm")}
+        </button>
+      </div>
       <ul className="flex flex-col gap-2">
         {rows.map((d) => (
           <li key={d.kind} className="rounded-xl border border-line p-2.5 text-sm">

@@ -39,13 +39,35 @@ test("auto-confirm: every check, then spot checks", () => {
   assert.ok(d >= 0 && d < 1 && d === drawFromId("01KA00000000000000000000AB"));
 });
 
-test("pay check: an override up is not proof; need must be verified", () => {
+test("pay check: two independent need signals, scheme maxIncomeInr, phone income 10% rule, home visit", () => {
   const base = { skill: { unit: "ss_x", level: 3, needLevel: 3, performance: true, overriddenUp: false }, income_inr: 90000,
-    verified_docs: ["income_certificate"], consent_share: true, identity: "verified" as const, already_paid: false };
+    verified_docs: ["income_certificate", "ration_card_bpl"], consent_share: true, identity: "verified" as const, already_paid: false };
+  // 2 verified docs passes
   assert.equal(payCheck(base).ok, true);
-  assert.equal(payCheck({ ...base, skill: { ...base.skill, overriddenUp: true } }).ok, false);
+  assert.equal(payCheck({ ...base, verified_docs: ["income_certificate", "scholarship_letter"] }).ok, true);
+  assert.equal(payCheck({ ...base, income_inr: null, verified_docs: ["ration_card_bpl", "scholarship_letter"] }).ok, true);
+  // 1 doc + teacher home visit (third signal) passes
+  assert.equal(payCheck({ ...base, verified_docs: ["income_certificate"], home_visit: true }).ok, true);
+  // 0 signals or 1 signal alone (1 doc only, or home visit only) is not enough (need ok = null)
   assert.equal(payCheck({ ...base, verified_docs: [] }).checks.find((c) => c.name === "need")?.ok, null);
+  assert.equal(payCheck({ ...base, verified_docs: ["income_certificate"] }).checks.find((c) => c.name === "need")?.ok, null);
+  assert.equal(payCheck({ ...base, income_inr: null, verified_docs: [], home_visit: true }).checks.find((c) => c.name === "need")?.ok, null);
+  // Default maxIncomeInr is lower than 250,000 (150,000), and configurable per scheme
+  assert.equal(payCheck({ ...base, income_inr: 200000 }).checks.find((c) => c.name === "need")?.ok, false);
+  assert.equal(payCheck({ ...base, income_inr: 200000, max_income_inr: 250000 }).ok, true);
   assert.equal(payCheck({ ...base, income_inr: 900000 }).checks.find((c) => c.name === "need")?.ok, false);
+  // Phone-only income is ignored unless a verified document agrees within 10%
+  const phoneOnly = payCheck({ ...base, income_inr: null, phone_income_inr: 50000, verified_docs: ["ration_card_bpl"] });
+  assert.equal(phoneOnly.checks.find((c) => c.name === "need")?.ok, null);
+  assert.ok(phoneOnly.reasons.some((r) => r.key === "pc_r_phone_ignored"));
+  const agrees = payCheck({ ...base, income_inr: 100000, phone_income_inr: 108000 });
+  assert.equal(agrees.ok, true);
+  assert.ok(agrees.reasons.some((r) => r.key === "pc_r_phone_agrees"));
+  const mismatch = payCheck({ ...base, income_inr: 100000, phone_income_inr: 125000 });
+  assert.equal(mismatch.ok, true);
+  assert.ok(mismatch.reasons.some((r) => r.key === "pc_r_phone_mismatch"));
+  // Skill override up and already paid still fail
+  assert.equal(payCheck({ ...base, skill: { ...base.skill, overriddenUp: true } }).ok, false);
   assert.equal(payCheck({ ...base, already_paid: true }).ok, false);
 });
 

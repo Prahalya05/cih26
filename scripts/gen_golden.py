@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "apps" / "api"))
 
 from app import kb  # noqa: E402
-from app.services import eligibility, fitreach, irt, matcher, tracing  # noqa: E402
+from app.services import eligibility, fitreach, irt, matcher, tracing, trust  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "scripts"))
 import scenarios  # noqa: E402
@@ -153,6 +153,26 @@ def recommend_v2_cases(rng: random.Random) -> list[dict]:
     return [{"persona": p, "result": fitreach.recommend_v2(p)} for p in personas]
 
 
+def paycheck_cases() -> list[dict]:
+    """Every combination of need signals, scheme caps, phone income, and home visit for pay_check parity."""
+    skill = {"unit": "ss_x", "level": 3, "needLevel": 3, "performance": True, "overriddenUp": False}
+    inputs = [
+        {"skill": skill, "income_inr": None, "verified_docs": [], "consent_share": True, "identity": "verified", "already_paid": False},
+        {"skill": skill, "income_inr": 90000, "verified_docs": ["income_certificate"], "consent_share": True, "identity": "verified", "already_paid": False},
+        {"skill": skill, "income_inr": 90000, "verified_docs": ["income_certificate", "ration_card_bpl"], "consent_share": True, "identity": "verified", "already_paid": False},
+        {"skill": skill, "income_inr": 90000, "verified_docs": ["income_certificate", "scholarship_letter"], "consent_share": True, "identity": "verified", "already_paid": False},
+        {"skill": skill, "income_inr": None, "verified_docs": ["ration_card_bpl", "scholarship_letter"], "consent_share": True, "identity": "verified", "already_paid": False},
+        {"skill": skill, "income_inr": 90000, "verified_docs": ["income_certificate"], "home_visit": True, "consent_share": True, "identity": "verified", "already_paid": False},
+        {"skill": skill, "income_inr": None, "verified_docs": [], "home_visit": True, "consent_share": True, "identity": "verified", "already_paid": False},
+        {"skill": skill, "income_inr": 200000, "verified_docs": ["income_certificate", "ration_card_bpl"], "consent_share": True, "identity": "verified", "already_paid": False},
+        {"skill": skill, "income_inr": 200000, "verified_docs": ["income_certificate", "ration_card_bpl"], "max_income_inr": 250000, "consent_share": True, "identity": "verified", "already_paid": False},
+        {"skill": skill, "income_inr": None, "phone_income_inr": 50000, "verified_docs": ["ration_card_bpl", "scholarship_letter"], "consent_share": True, "identity": "verified", "already_paid": False},
+        {"skill": skill, "income_inr": 100000, "phone_income_inr": 108000, "verified_docs": ["income_certificate", "ration_card_bpl"], "consent_share": True, "identity": "verified", "already_paid": False},
+        {"skill": skill, "income_inr": 100000, "phone_income_inr": 125000, "verified_docs": ["income_certificate", "ration_card_bpl"], "consent_share": True, "identity": "verified", "already_paid": False},
+    ]
+    return [{"input": x, "result": trust.pay_check(x)} for x in inputs]
+
+
 def main() -> None:
     rng = random.Random(2026)
     personas = [MEENA, {}, {"education": "graduate", "skills": [{"id": "sk_coding"}]}]
@@ -172,6 +192,7 @@ def main() -> None:
         "irt": irt_cases(),
         "fold": fold_cases(),
         "recommend_v2": recommend_v2_cases(rng),
+        "paycheck": paycheck_cases(),
     }
     OUT.write_text(json.dumps(golden, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"wrote {OUT.relative_to(ROOT)}: {len(personas)} students, {len(facts_list)} fact sets")

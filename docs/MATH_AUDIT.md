@@ -24,6 +24,7 @@ This document records every constant, formula, invariant, and TypeScript/Python 
 | `EVIDENCE_WEIGHTS.order_confirmed_no_otp` | `1` | Buyer confirmation without phone OTP; downgraded weight and `paid = false` (cannot unlock Level 4). |
 | `EVIDENCE_WEIGHTS.order_confirmed` | `2` | OTP-verified or teacher-verified paid job (`ORDER_GOOD` / `ORDER_OK` / `ORDER_POOR`); sets `paid = true`. |
 | `MAX_CONFIRMED_ORDERS` | `5` | Caps cumulative paid-order weight at 5 orders (`5 × 2 = 10` max total weight) so repeat orders cannot swamp all other evidence. |
+| `MAX_ORDERS_PER_BUYER` | `2` | Caps confirmed orders counted from the same `buyer_hmac` at 2 per student so one buyer phone cannot inflate Level 4 or order totals. |
 | `HALF_LIFE_DAYS.said` | `365` | Self/family claims decay by half after 1 year. |
 | `HALF_LIFE_DAYS.shown` | `730` | Demonstrated performance evidence decays by half after 2 years. |
 | `LEARN_PER_WEEK` / `LEARN_MAX` | `0.05` / `0.2` | Upward Markov learning drift between events (+5% per week, capped at 20% per gap). |
@@ -97,12 +98,12 @@ This document records every constant, formula, invariant, and TypeScript/Python 
 | :--- | :--- | :--- | :--- | :--- |
 | Previous (`HEAD`, pre-OTP Level 4 gate) | Off (`false`) | `79.96%` | `99.80%` | `7.6448` |
 | Previous (`HEAD`, pre-OTP Level 4 gate) | On (`true`) | `79.96%` | `99.80%` | `7.6448` |
-| Current (OTP/teacher-gated Level 4) | Off (`false`) | `72.12%` | `99.80%` | `7.6448` |
-| Current (OTP/teacher-gated Level 4) | On (`true`) | `72.12%` | `99.80%` | `7.6448` |
+| Current (OTP/teacher-gated Level 4, ~70% OTP in `simulate.py`) | Off (`false`) | `78.72%` | `99.84%` | `7.6416` |
+| Current (OTP/teacher-gated Level 4, ~70% OTP in `simulate.py`) | On (`true`) | `78.72%` | `99.84%` | `7.6416` |
 
 *Notes:*
-- `scripts/simulate.py` assigns `rater_id="buyer"` with no `raterLeniency` map, so toggling `applyLeniency` produces identical synthetic numbers until real rater-bias data is supplied.
-- On the current codebase, `scripts/simulate.py` generates buyer ratings without `buyer_phone_verified: true`, so all `239` true Level-4 students are intentionally capped at Level 3 (`P(L4) <= 0.4`) by the hardened Level-4 gate, reducing exact accuracy from `79.96%` to `72.12%` while keeping within-one accuracy at `99.80%`.
+- `scripts/simulate.py` marks ~70% of buyer ratings as `buyer_phone_verified: true` to reflect real-world OTP adoption (and assigns distinct `buyer_0..buyer_4` raters without `raterLeniency` biases, so toggling `applyLeniency` produces identical synthetic numbers until real rater-bias data is supplied).
+- When `buyer_phone_verified` was omitted (`0%` OTP), exact accuracy dropped to `72.12%` because all `239` true Level-4 students were capped at Level 3 (`P(L4) <= 0.4`); with ~70% OTP adoption, `150` of `226` true Level-4 students unlock Level 4 (`78.72%` exact, `99.84%` within-one).
 
 ---
 

@@ -111,7 +111,9 @@ export function analyse(student: Student, actions: Action[], lang: string, profi
   const personaV2: PersonaV2 = personaFromProfile(profile, { education: persona.education, riasec: persona.riasec });
   const careers = recommendV2(kb, personaV2);
   const schemes = evaluateAll(kb, facts);
-  const opportunities = rankOpportunities(kb, [...POSTED, ...OPPORTUNITIES], { levels: personaV2.levels, facts, age: ageOf(student), education: persona.education });
+  const opportunities = rankOpportunities(kb, [...POSTED, ...OPPORTUNITIES], {
+    levels: personaV2.levels, facts, age: ageOf(student), education: persona.education, riasec: persona.riasec,
+  });
   const recommendations = actions.filter((a) => a.kind === "recommend" && a.student_id === student.id);
   // The latest "apply" note per listing wins, so "I did not apply after all" (withdrawn) takes it back.
   const latest = new Map<string, Action>();

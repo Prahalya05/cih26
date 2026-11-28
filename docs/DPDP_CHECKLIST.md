@@ -69,5 +69,6 @@ Fill in all `[PLACEHOLDER]` fields with the pilot NGO / Data Fiduciary details b
 | Evidence events & skill state | Postgres + phone IndexedDB | `[Active pilot + 12 months]` | `DELETE /v2/student/{id}` |
 | Buyer confirmation records | Postgres (`evidence_event`) | `365 days` (shown on `ConfirmJob` notice) | Scheduled purge / `DELETE /v2/student/{id}` |
 | Guardian / buyer phone OTP HMACs | Postgres (`guardian_otp`, `confirm_token`) | OTP expires in `10 minutes`; token in `7 days` | `DELETE /v2/student/{id}` / expiry cleanup |
+| Biometric face template & hash | Raw descriptor in phone IndexedDB only; SHA-256 `descriptor_hash` + `witness_teacher_id` + `witnessed_at` in Postgres (`face_enrolment`); single-use challenge nonces (`identity_challenge`, 5-min TTL) | `[Active pilot + 12 months]` or until withdrawal; raw ID proofs are never stored | `DELETE /v2/student/{id}` (cascades `face_enrolment` and `identity_challenge`); `forgetFace()` clears phone IndexedDB |
 | Anonymous deletion counts | Postgres (`deletion_count`) | Indefinite (aggregate count only, zero PII) | N/A (non-personal) |
 | Pilot end-of-life wipe | All environments | Within `[30 days]` of pilot close | Export aggregate metrics, then purge student tables |

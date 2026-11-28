@@ -63,6 +63,7 @@ class PostingIn(BaseModel):
     seats: int | None = Field(None, ge=1, le=10_000)
     closes: str | None = Field(None, max_length=10)
     description: str | None = Field(None, max_length=1000)
+    riasec: str | None = Field(None, max_length=6, description="Up to 3 RIASEC interest letters, e.g. 'ARS'")
 
 
 @router.post("/postings", summary="Post a job, internship or apprenticeship (teacher: her school only; employer: all schools)")
@@ -79,12 +80,13 @@ def create_posting(body: PostingIn, dev: Device = Depends(auth.role_in("teacher"
         if dev.role != "teacher":
             raise HTTPException(400, "Jobs for under-18s can only be posted by a school")
     pid = f"post_{new_ulid().lower()}"
+    riasec = "".join(dict.fromkeys(c for c in (body.riasec or "").upper() if c in "RIASEC"))[:3] or None
     opp = {"id": pid, "kind": body.kind, "title": {"en": body.title}, "org": body.org,
            "org_type": "company" if dev.role == "employer" else "ngo", "district": body.district, "mode": body.mode,
            "stipend_inr_month": body.stipend_inr_month, "duration_months": body.duration_months,
            "needs": [n.model_dump() for n in body.needs], "min_age": body.min_age, "min_education": body.min_education,
            "seats": body.seats, "closes": body.closes, "apply": {"mode": "in_app"}, "description_en": body.description,
-           "posted_by": dev.role, "sample": False}
+           "riasec": riasec, "posted_by": dev.role, "sample": False}
     opp = {k: v for k, v in opp.items() if v is not None}
     with db.connect() as con:
         target_school = (dev.school_id or (dev.schools[0] if dev.schools else None)) if dev.role == "teacher" else None
@@ -132,7 +134,9 @@ def _doc_out(r: dict) -> dict:
 def list_docs(student_id: str, dev: Device = Depends(auth.school_member)):
     with db.connect(dev.schools) as con:
         auth.check_student_access(con, dev, student_id)
-        return {"docs": [_doc_out(r) for r in _doc_rows(con, student_id).values()]}
+        hv = con.execute("select confirmed from home_visit where student_id = %s", (student_id,)).fetchone()
+        return {"docs": [_doc_out(r) for r in _doc_rows(con, student_id).values()],
+                "home_visit": bool(hv and hv["confirmed"])}
 
 
 @router.post("/docs/check", summary="AI first look at a document photo; the photo is not stored. A teacher verifies.",
@@ -180,6 +184,23 @@ class VerifyDocIn(BaseModel):
     kind: str
     ok: bool
     income_inr: int | None = Field(None, ge=0, le=100_000_000, description="For an income certificate: the yearly income printed on it")
+
+
+class HomeVisitIn(BaseModel):
+    student_id: str
+    confirmed: bool = True
+
+
+@router.post("/docs/home-visit", summary="A teacher confirms (or clears) a home visit as an independent need signal")
+def confirm_home_visit(body: HomeVisitIn, dev: Device = Depends(auth.teacher)):
+    with db.connect(dev.schools) as con:
+        if not con.execute("select 1 from student where id = %s", (body.student_id,)).fetchone():
+            raise HTTPException(404, "Not a student of your school")
+        con.execute("insert into home_visit(student_id, confirmed, confirmed_by, confirmed_at) values (%s, %s, %s, now()) "
+                    "on conflict (student_id) do update set confirmed = excluded.confirmed, "
+                    "confirmed_by = excluded.confirmed_by, confirmed_at = now()",
+                    (body.student_id, body.confirmed, dev.account_id or dev.id))
+    return {"student_id": body.student_id, "home_visit": body.confirmed}
 
 
 @router.post("/docs/verify", summary="A teacher marks a document verified (she saw the original) or rejected")
@@ -341,18 +362,44 @@ def ai_kappa(events: list[dict]) -> tuple[float | None, str]:
     return (float(demo), "demo calibration") if demo else (None, f"only {stats['n']} pairs")
 
 
+def _scheme_max_income(scheme_id: str | None) -> int | None:
+    if not scheme_id:
+        return None
+    rule = (kb.rules().get(scheme_id) or {}).get("rule")
+    def walk(node) -> int | None:
+        if isinstance(node, dict):
+            for op, args in node.items():
+                if op in ("<=", "<") and isinstance(args, list) and len(args) == 2:
+                    if isinstance(args[0], dict) and args[0].get("var") == "family_income_inr" and isinstance(args[1], (int, float)):
+                        return int(args[1])
+                if isinstance(args, list):
+                    for a in args:
+                        got = walk(a)
+                        if got is not None:
+                            return got
+        return None
+    return walk(rule)
+
+
 @router.get("/funder/paycheck", summary="Anonymous pay check per student (rule.paycheck): who may be paid, and why not yet")
-def paycheck(need_level: int = 3, dev: Device = Depends(auth.role_in("funder"))):
+def paycheck(need_level: int = 3, scheme_id: str | None = None, max_income_inr: int | None = None,
+             dev: Device = Depends(auth.role_in("funder"))):
     from .v2 import _row_to_event
+    cap = max_income_inr if max_income_inr is not None else _scheme_max_income(scheme_id)
+    effective_cap = cap if cap is not None else trust.PAYCHECK_RULE["maxIncomeInr"]
     with db.connect() as con:  # trusted: every school, but only students who agreed to share, and no names leave here
         ids = [r["student_id"] for r in con.execute(
             "select distinct student_id from consent where revoked_at is null and 'share_portfolio' = any(scopes)")]
         if not ids:
-            return {"students": [], "rule": trust.PAYCHECK_RULE}
+            return {"students": [], "rule": {**trust.PAYCHECK_RULE, "maxIncomeInr": effective_cap}, "need_level": need_level}
         evs = con.execute("select * from evidence_event where student_id = any(%s) order by created_at, id", (ids,)).fetchall()
         docs = con.execute("select student_id, kind, status, income_inr from student_doc where student_id = any(%s)", (ids,)).fetchall()
+        home_visits = {r["student_id"] for r in con.execute(
+            "select student_id from home_visit where student_id = any(%s) and confirmed", (ids,))}
         districts = {r["id"]: r["district"] for r in con.execute("select id, district from student where id = any(%s)", (ids,))}
         weights = {r["id"]: r["agreement"] for r in con.execute("select id, agreement from rater")}
+        witnessed_students = {r["student_id"] for r in con.execute(
+            "select student_id from face_enrolment where student_id = any(%s) and witnessed_at is not null", (ids,))}
     by: dict[str, list[dict]] = {i: [] for i in ids}
     for r in evs:
         by[r["student_id"]].append(_row_to_event(r))
@@ -379,12 +426,134 @@ def paycheck(need_level: int = 3, dev: Device = Depends(auth.role_in("funder")))
         income = next((d["income_inr"] for d in mine if d["kind"] == "income_certificate" and d["status"] == "verified"), None)
         vids = [e for e in events if e["kind"] == "work_sample" and (e.get("payload") or {}).get("media") == "video"]
         ident = ((vids[-1].get("payload") or {}).get("identity") or {}).get("status", "unknown") if vids else "not_needed"
+        if ident == "verified" and sid not in witnessed_students:
+            ident = "unknown"
         check = trust.pay_check({"skill": {"unit": uid, "level": level, "needLevel": need_level, "performance": u["performance"],
                                            "overriddenUp": up},
-                                 "income_inr": income, "verified_docs": verified, "consent_share": True,
-                                 "identity": ident, "already_paid": False})
+                                 "income_inr": income, "verified_docs": verified,
+                                 "home_visit": sid in home_visits, "max_income_inr": effective_cap,
+                                 "consent_share": True, "identity": ident, "already_paid": False})
         out.append({"student": _pseudonym(sid), "district": districts.get(sid), "unit": uid,
                     "unit_name": (subs.get(uid) or kb.skills().get(uid) or {}).get("name", {"en": uid}),
                     "level": level, **check})
     out.sort(key=lambda r: (not r["ok"], -r["level"]))
-    return {"students": out, "rule": trust.PAYCHECK_RULE, "need_level": need_level}
+    return {"students": out, "rule": {**trust.PAYCHECK_RULE, "maxIncomeInr": effective_cap}, "need_level": need_level}
+
+
+# ---------- teacher-witnessed face enrolment & signed identity challenges ----------
+
+CHALLENGE_TTL_MIN = 5
+
+
+class EnrolFaceIn(BaseModel):
+    student_id: str = Field(min_length=1, max_length=64)
+    descriptor_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    witnessed: bool = False
+    id_proof_seen: bool = False
+
+
+class ChallengeIn(BaseModel):
+    student_id: str = Field(min_length=1, max_length=64)
+
+
+class IdentityVerifyIn(BaseModel):
+    student_id: str = Field(min_length=1, max_length=64)
+    enrolled: bool = True
+    distances: list[float] = Field(default_factory=list, max_length=200)
+    sampled: int = Field(ge=0, le=500)
+    liveness: dict | None = None
+    challenge: dict | None = None
+
+
+def _sign_challenge(nonce: str, student_id: str, asked: int, exp_ts: int) -> str:
+    return hmac.new(
+        settings.AUTH_SECRET.encode("utf-8"),
+        f"{nonce}|{student_id}|{asked}|{exp_ts}".encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+@router.post("/identity/enrol", summary="Store face descriptor hash (teacher-witnessed requires teacher role + original ID check)")
+def enrol_face(body: EnrolFaceIn, dev: Device = Depends(auth.school_member)):
+    if body.witnessed:
+        if dev.role != "teacher":
+            raise HTTPException(403, "Only a teacher phone can witness face enrolment")
+        if not body.id_proof_seen:
+            raise HTTPException(400, "Confirm you saw the student's original ID proof")
+    now = datetime.now(tz=timezone.utc)
+    witness_id = (dev.account_id or dev.id) if body.witnessed else None
+    witnessed_at = now if body.witnessed else None
+    with db.connect(dev.schools) as con:
+        auth.check_student_access(con, dev, body.student_id)
+        if not con.execute("select 1 from student where id = %s", (body.student_id,)).fetchone():
+            raise HTTPException(404, "Sync this student first")
+        con.execute(
+            "insert into face_enrolment(student_id, descriptor_hash, witness_teacher_id, witnessed_at) "
+            "values (%s, %s, %s, %s) on conflict (student_id) do update set "
+            "descriptor_hash = excluded.descriptor_hash, witness_teacher_id = excluded.witness_teacher_id, "
+            "witnessed_at = excluded.witnessed_at",
+            (body.student_id, body.descriptor_hash, witness_id, witnessed_at),
+        )
+    return {"ok": True, "witnessed": body.witnessed, "witnessed_at": witnessed_at.isoformat() if witnessed_at else None}
+
+
+@router.get("/identity/enrol/{student_id}", summary="Check whether a student's face enrolment is teacher-witnessed")
+def get_enrolment(student_id: str, dev: Device = Depends(auth.school_member)):
+    with db.connect(dev.schools) as con:
+        auth.check_student_access(con, dev, student_id)
+        row = con.execute("select witnessed_at from face_enrolment where student_id = %s", (student_id,)).fetchone()
+    return {"enrolled": bool(row), "witnessed": bool(row and row["witnessed_at"] is not None),
+            "witnessed_at": row["witnessed_at"].isoformat() if row and row["witnessed_at"] else None}
+
+
+@router.post("/identity/challenge", summary="Issue a single-use signed liveness challenge nonce before filming")
+def issue_challenge(body: ChallengeIn, dev: Device = Depends(auth.school_member)):
+    nonce = secrets.token_urlsafe(16)
+    asked = 1 + secrets.randbelow(4)
+    exp = datetime.now(tz=timezone.utc) + timedelta(minutes=CHALLENGE_TTL_MIN)
+    exp_ts = int(exp.timestamp())
+    sig = _sign_challenge(nonce, body.student_id, asked, exp_ts)
+    with db.connect(dev.schools) as con:
+        auth.check_student_access(con, dev, body.student_id)
+        if not con.execute("select 1 from student where id = %s", (body.student_id,)).fetchone():
+            raise HTTPException(404, "Sync this student first")
+        con.execute(
+            "insert into identity_challenge(nonce, student_id, asked, signature, expires_at) values (%s, %s, %s, %s, %s)",
+            (nonce, body.student_id, asked, sig, exp),
+        )
+    return {"nonce": nonce, "asked": asked, "expires_at": exp_ts, "signature": sig}
+
+
+def verify_identity_submission(con, student_id: str, ident_input: dict) -> dict:
+    """Re-check face distances against a single-use signed challenge and teacher-witnessed enrolment."""
+    enr = con.execute("select witnessed_at from face_enrolment where student_id = %s", (student_id,)).fetchone()
+    witnessed = bool(enr and enr["witnessed_at"] is not None)
+    if not ident_input.get("enrolled"):
+        return trust.identity_check({**ident_input, "witnessed": witnessed})
+
+    ch = ident_input.get("challenge")
+    if not isinstance(ch, dict) or not ch.get("nonce") or not ch.get("signature"):
+        raise HTTPException(400, "Signed identity challenge is required")
+    nonce = str(ch["nonce"])
+    sig = str(ch["signature"])
+    now = datetime.now(tz=timezone.utc)
+    row = con.execute(
+        "update identity_challenge set used_at = %s "
+        "where nonce = %s and student_id = %s and used_at is null and expires_at > %s "
+        "returning asked, signature",
+        (now, nonce, student_id, now),
+    ).fetchone()
+    if not row or not hmac.compare_digest(row["signature"], sig):
+        raise HTTPException(400, "Invalid or replayed identity challenge")
+    liv = ident_input.get("liveness") or {}
+    if liv.get("asked") != row["asked"]:
+        raise HTTPException(400, "Identity challenge mismatch")
+
+    return trust.identity_check({**ident_input, "enrolled": bool(enr), "witnessed": witnessed})
+
+
+@router.post("/identity/verify", summary="Verify face distances against a signed challenge and witnessed enrolment")
+def verify_identity_endpoint(body: IdentityVerifyIn, dev: Device = Depends(auth.school_member)):
+    with db.connect(dev.schools) as con:
+        auth.check_student_access(con, dev, body.student_id)
+        return verify_identity_submission(con, body.student_id, body.model_dump())

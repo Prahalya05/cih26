@@ -24,6 +24,7 @@ export default function ConfirmJob({ token, onClose }: { token: string; onClose:
   const [otpSent, setOtpSent] = useState(false);
   const [demoCode, setDemoCode] = useState<string | null>(null);
   const [otpCode, setOtpCode] = useState("");
+  const [purged, setPurged] = useState(false);
 
   useEffect(() => {
     fetch(`${API}/v2/confirm/info`, {
@@ -36,12 +37,21 @@ export default function ConfirmJob({ token, onClose }: { token: string; onClose:
   const sendOtp = async () => {
     setError(null);
     const r = await fetch(`${API}/v2/confirm/otp`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, phone }),
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, phone, privacy_ok: privacyOk }),
     });
     const out = await r.json();
     if (!r.ok) { setError(out.detail ?? t("linkInvalid")); return; }
     setOtpSent(true);
     setDemoCode(out.demo_code ?? null);
+  };
+
+  const deleteMyData = async () => {
+    setError(null);
+    const r = await fetch(`${API}/v2/confirm/delete`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }),
+    });
+    if (r.ok) { setPurged(true); setBuyerName(""); setShareName(false); setPhone(""); setOtpCode(""); }
+    else setError((await r.json().catch(() => ({}))).detail ?? t("linkInvalid"));
   };
 
   const send = async () => {
@@ -62,7 +72,15 @@ export default function ConfirmJob({ token, onClose }: { token: string; onClose:
   return (
     <Screen title={t("confirmJobTitle")} onBack={onClose}>
       {error && <p className="rounded-xl bg-sun-soft p-4 text-warn">{error}</p>}
-      {done && <p className="rounded-2xl bg-good-soft p-6 text-center text-xl font-semibold text-good">{t("thanksBuyer")}</p>}
+      {purged && <p className="rounded-xl bg-good-soft p-4 text-sm font-semibold text-good">{t("buyerDataDeleted")}</p>}
+      {done && (
+        <div className="flex flex-col items-center gap-3">
+          <p className="w-full rounded-2xl bg-good-soft p-6 text-center text-xl font-semibold text-good">{t("thanksBuyer")}</p>
+          {!purged && (
+            <button className="text-sm text-muted underline" onClick={() => void deleteMyData()}>{t("buyerDeleteData")}</button>
+          )}
+        </div>
+      )}
       {info && !done && (
         <>
           <p className="text-lg">{t("confirmJobIntro", { name: info.student, skill: pick(info.skill), amount: info.amount_inr })}</p>
@@ -80,7 +98,7 @@ export default function ConfirmJob({ token, onClose }: { token: string; onClose:
             <div className="mt-2 flex gap-2">
               <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="9876543210" inputMode="tel"
                 className="min-h-11 flex-1 rounded-lg border border-line px-3" />
-              <Button kind="soft" disabled={phone.trim().length < 6} onClick={() => void sendOtp()}>{t("sendOtp")}</Button>
+              <Button kind="soft" disabled={!privacyOk || phone.trim().length < 6} onClick={() => void sendOtp()}>{t("sendOtp")}</Button>
             </div>
             {otpSent && (
               <div className="mt-2 flex flex-col gap-2">
@@ -104,6 +122,9 @@ export default function ConfirmJob({ token, onClose }: { token: string; onClose:
             </div>
           ))}
           <Button disabled={!privacyOk || QUESTIONS.some((q) => answers[q] === undefined) || ((otpSent || info.otp_required) && otpCode.trim().length < 4)} onClick={() => void send()}>{t("send")}</Button>
+          {!purged && (
+            <button className="text-center text-sm text-muted underline" onClick={() => void deleteMyData()}>{t("buyerDeleteData")}</button>
+          )}
         </>
       )}
     </Screen>

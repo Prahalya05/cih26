@@ -49,13 +49,22 @@ def pack_levels(levels: dict[str, int], order: list[str]) -> int:
 
 
 def confirmed_orders(events: list[dict]) -> tuple[int, int]:
-    """(count, rupees) of paid jobs the buyer confirmed through the one-time link."""
+    """(count, rupees) of verified paid jobs (at most 2 per distinct buyer_hmac)."""
     by_id = {e["id"]: e for e in events}
     seen: set[str] = set()
+    by_buyer: dict[str, int] = {}
     n = total = 0
     for e in events:
         target = by_id.get(e.get("refers_to") or "")
+        p = e.get("payload") or {}
         if e["kind"] == "rating" and target and target["kind"] == "order" and target["id"] not in seen:
+            if p.get("unverified") is True:
+                continue
+            bh = p.get("buyer_hmac")
+            if isinstance(bh, str) and bh:
+                if by_buyer.get(bh, 0) >= 2:
+                    continue
+                by_buyer[bh] = by_buyer.get(bh, 0) + 1
             seen.add(target["id"])
             n += 1
             total += int((target.get("payload") or {}).get("amount_inr") or 0)

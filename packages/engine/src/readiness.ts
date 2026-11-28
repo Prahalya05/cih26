@@ -8,7 +8,7 @@
 //   3. share >= 80% -> Ready;  share >= 50% -> Almost (shows the gap to close);  else Later.
 
 import { check } from "./eligibility.ts";
-import { MET, UNKNOWN_LEVELS } from "./fitreach.ts";
+import { cosine, MET, occRiasecVec, studentRiasecVec, UNKNOWN_LEVELS } from "./fitreach.ts";
 import { EDUCATION_ORDER } from "./kb.ts";
 import type { Facts, KB, Lang } from "./types.ts";
 
@@ -34,6 +34,8 @@ export interface Opportunity {
   min_education?: string;
   /** careers this opens a door to */
   careers?: string[];
+  /** up to 3 RIASEC interest letters (e.g. "ARS") */
+  riasec?: string;
   closes?: string | null;
   seats?: number;
   apply: { mode: "in_app" | "external"; url?: string };
@@ -54,6 +56,7 @@ export interface OppReadiness {
   opportunity_id: string;
   status: ReadinessStatus;
   skill_share: number;
+  interest: number;
   met: string[];
   gaps: string[];
   /** each hard check: ok true/false, or null when the fact is not known yet */
@@ -67,7 +70,11 @@ function atLeast(p: number[], level: number): number {
   return s;
 }
 
-export function opportunityReadiness(kb: KB, opp: Opportunity, input: { levels: Record<string, number[]>; facts: Facts; age?: number; education?: string }): OppReadiness {
+export function opportunityReadiness(
+  kb: KB,
+  opp: Opportunity,
+  input: { levels: Record<string, number[]>; facts: Facts; age?: number; education?: string; riasec?: Partial<Record<string, number>> },
+): OppReadiness {
   const checks: OppReadiness["checks"] = [];
   const age = input.age ?? (typeof input.facts.age === "number" ? input.facts.age : undefined);
   if (opp.min_age !== undefined || opp.max_age !== undefined) {
@@ -103,13 +110,17 @@ export function opportunityReadiness(kb: KB, opp: Opportunity, input: { levels: 
     `skills met: ${met.length} of ${opp.needs.length} = ${Math.round(share * 100)}% (Ready ≥ ${READY_SHARE * 100}%, Almost ≥ ${ALMOST_SHARE * 100}%)`,
     blocked ? "a hard check failed → Later" : `→ ${status === "ready" ? "Ready" : status === "almost" ? "Almost" : "Later"}`,
   ];
+  const riasecCode = opp.riasec || (opp.careers?.[0] ? kb.occupations[opp.careers[0]]?.riasec : undefined);
+  const interest = riasecCode && input.riasec
+    ? Math.round(cosine(studentRiasecVec({ riasec: input.riasec }), occRiasecVec(riasecCode)) * 1000) / 1000
+    : 0;
   if (gaps.length && status !== "later") why.push(`to close: ${gaps.join(", ")}`);
-  return { opportunity_id: opp.id, status, skill_share: Math.round(share * 1000) / 1000, met, gaps, checks, why };
+  return { opportunity_id: opp.id, status, skill_share: Math.round(share * 1000) / 1000, interest, met, gaps, checks, why };
 }
 
-/** All listings with her readiness, Ready first, then Almost, then Later (stable within each group). */
+/** All listings with her readiness: Ready -> Almost -> Later, then interest cosine, then skill share. */
 export function rankOpportunities(kb: KB, opps: Opportunity[], input: Parameters<typeof opportunityReadiness>[2]) {
   const order: Record<ReadinessStatus, number> = { ready: 0, almost: 1, later: 2 };
   return opps.map((opp) => ({ opp, r: opportunityReadiness(kb, opp, input) }))
-    .sort((a, b) => order[a.r.status] - order[b.r.status] || b.r.skill_share - a.r.skill_share);
+    .sort((a, b) => order[a.r.status] - order[b.r.status] || b.r.interest - a.r.interest || b.r.skill_share - a.r.skill_share);
 }

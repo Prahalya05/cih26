@@ -85,6 +85,8 @@ export interface IdentityInput {
   /** frames sampled in total */
   sampled: number;
   liveness: { asked: number; seen: number | null } | null;
+  witnessed?: boolean;
+  challenge?: { nonce: string; asked: number; expires_at: number; signature: string };
 }
 
 export interface IdentityResult {
@@ -173,46 +175,116 @@ export function drawFromId(id: string): number {
 // ---------- donor pay check ----------
 
 export const PAYCHECK_RULE = {
-  /** family income per year at or below this counts as need (same line as most state scholarships) */
-  maxIncomeInr: 250_000,
-  /** documents a teacher must have seen for need to count as verified (any one of them) */
+  /** default family income per year at or below this counts as need (configurable per scheme) */
+  maxIncomeInr: 150_000,
+  /** at least two independent need signals are required */
+  minNeedSignals: 2,
+  /** phone-typed income is ignored unless a verified document agrees within 10% */
+  incomeTolerance: 0.10,
+  /** documents a teacher must have seen for need to count as verified (plus optional home_visit as a third signal) */
   needDocs: ["income_certificate", "ration_card_bpl", "scholarship_letter"],
 } as const;
 
 export interface PayCheckInput {
   skill: { unit: string; level: number; needLevel: number; performance: boolean; overriddenUp: boolean };
+  /** yearly income from a teacher-verified document (e.g. income_certificate) */
   income_inr: number | null;
+  /** yearly income typed on the phone (ignored unless a verified document agrees within 10%) */
+  phone_income_inr?: number | null;
   /** document kinds a teacher marked as seen and genuine */
   verified_docs: string[];
+  /** teacher confirmed a home visit (counts as an independent need signal) */
+  home_visit?: boolean;
+  /** per-scheme income cap (defaults to PAYCHECK_RULE.maxIncomeInr) */
+  max_income_inr?: number | null;
   consent_share: boolean;
   identity: IdentityResult["status"] | "not_needed";
   already_paid: boolean;
+}
+
+export interface PayCheckReason {
+  key: string;
+  params?: Record<string, string | number>;
 }
 
 export interface PayCheckResult {
   ok: boolean;
   checks: { name: "skill" | "need" | "consent" | "identity" | "once"; ok: boolean | null; detail: string }[];
   why: string[];
+  reasons: PayCheckReason[];
 }
 
 export function payCheck(x: PayCheckInput): PayCheckResult {
   const s = x.skill;
   const skillOk = s.level >= s.needLevel && s.performance && !s.overriddenUp;
-  const docOk = x.verified_docs.some((d) => (PAYCHECK_RULE.needDocs as readonly string[]).includes(d));
-  const incomeOk = x.income_inr === null ? null : x.income_inr <= PAYCHECK_RULE.maxIncomeInr;
+  const cap = x.max_income_inr ?? PAYCHECK_RULE.maxIncomeInr;
+  const verifiedSet = new Set(x.verified_docs ?? []);
+  const needDocs = PAYCHECK_RULE.needDocs.filter((d) => verifiedSet.has(d));
+  const homeVisit = Boolean(x.home_visit);
+  const signals: string[] = [...needDocs, ...(homeVisit ? ["home_visit"] : [])];
+  const signalsOk = signals.length >= PAYCHECK_RULE.minNeedSignals;
+
+  const docIncome = x.income_inr;
+  const phoneIncome = x.phone_income_inr ?? null;
+  let effectiveIncome: number | null = null;
+  let phoneAgrees = false;
+  let phoneNote: string | null = null;
+  if (docIncome !== null) {
+    effectiveIncome = docIncome;
+    if (phoneIncome !== null) {
+      phoneAgrees = (docIncome === 0 && phoneIncome === 0)
+        || (docIncome > 0 && Math.abs(phoneIncome - docIncome) <= PAYCHECK_RULE.incomeTolerance * docIncome);
+      phoneNote = phoneAgrees ? "phone agrees" : "phone ignored (>10% diff)";
+    }
+  } else if (phoneIncome !== null) {
+    phoneNote = "phone ignored (no verified doc)";
+  }
+
+  const incomeOk = effectiveIncome === null ? null : effectiveIncome <= cap;
+  const needOk = incomeOk === false ? false : signalsOk ? true : null;
+  const sigStr = signals.length ? signals.join(", ") : "none";
+  const fmt = (n: number) => n.toLocaleString("en-US");
+  const needDetail = `signals ${signals.length}/${PAYCHECK_RULE.minNeedSignals} (${sigStr}); `
+    + `verified income ₹${effectiveIncome !== null ? fmt(effectiveIncome) : "?"} ≤ ₹${fmt(cap)}`
+    + (phoneNote ? ` (${phoneNote})` : "");
+
   const checks: PayCheckResult["checks"] = [
     { name: "skill", ok: skillOk, detail: `level ${s.level} ≥ ${s.needLevel}, shown by her own work${s.performance ? "" : " (no performance evidence)"}${s.overriddenUp ? " (raised by override: not proof)" : ""}` },
-    // Need: income above the line → no; a teacher-seen document → yes; otherwise not known yet.
-    { name: "need", ok: incomeOk === false ? false : docOk ? true : null,
-      detail: `income ₹${x.income_inr?.toLocaleString("en-IN") ?? "?"} ≤ ₹${PAYCHECK_RULE.maxIncomeInr.toLocaleString("en-IN")} and a teacher saw one of: ${PAYCHECK_RULE.needDocs.join(", ")} (${docOk ? "seen" : "not yet"})` },
+    { name: "need", ok: needOk, detail: needDetail },
     { name: "consent", ok: x.consent_share, detail: "her family agreed to share her proof with funders" },
     { name: "identity", ok: x.identity === "not_needed" ? true : x.identity === "verified" ? true : x.identity === "mismatch" ? false : null,
       detail: `the person in her task video is her (${x.identity})` },
     { name: "once", ok: !x.already_paid, detail: "not already paid for this milestone" },
   ];
+
+  const reasons: PayCheckReason[] = [];
+  if (skillOk) reasons.push({ key: "pc_r_skill_ok", params: { level: s.level, needLevel: s.needLevel } });
+  else if (s.overriddenUp) reasons.push({ key: "pc_r_skill_override" });
+  else if (!s.performance) reasons.push({ key: "pc_r_skill_no_perf" });
+  else reasons.push({ key: "pc_r_skill_low", params: { level: s.level, needLevel: s.needLevel } });
+
+  reasons.push({ key: "pc_r_need_signals", params: { count: signals.length, min: PAYCHECK_RULE.minNeedSignals } });
+  for (const d of needDocs) reasons.push({ key: `pc_r_sig_${d}` });
+  if (homeVisit) reasons.push({ key: "pc_r_sig_home_visit" });
+
+  if (docIncome !== null) {
+    reasons.push({ key: incomeOk ? "pc_r_income_ok" : "pc_r_income_high", params: { income: fmt(docIncome), cap: fmt(cap) } });
+    if (phoneIncome !== null) {
+      reasons.push({ key: phoneAgrees ? "pc_r_phone_agrees" : "pc_r_phone_mismatch", params: { phone: fmt(phoneIncome) } });
+    }
+  } else if (phoneIncome !== null) {
+    reasons.push({ key: "pc_r_phone_ignored", params: { phone: fmt(phoneIncome) } });
+  } else {
+    reasons.push({ key: "pc_r_income_missing", params: { cap: fmt(cap) } });
+  }
+
+  reasons.push({ key: x.consent_share ? "pc_r_consent_ok" : "pc_r_consent_no" });
+  reasons.push({ key: `pc_r_identity_${x.identity}` });
+  reasons.push({ key: x.already_paid ? "pc_r_once_no" : "pc_r_once_ok" });
+
   const ok = checks.every((c) => c.ok === true);
   const why = [...checks.map((c) => `${c.name}: ${c.detail} ${c.ok === null ? "?" : c.ok ? "✓" : "✗"}`), ok ? "→ may be paid" : "→ hold: not every check passed"];
-  return { ok, checks, why };
+  return { ok, checks, why, reasons };
 }
 
 // ---------- application documents ----------

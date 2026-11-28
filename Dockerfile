@@ -21,7 +21,9 @@ RUN pip install --no-cache-dir -r apps/api/requirements.txt
 COPY apps/api apps/api
 COPY packages/kb packages/kb
 COPY scripts scripts
-# Proof Pays contract addresses (pick one with CHAIN_DEPLOYMENT)
+# Proof Pays contract addresses (pick one with CHAIN_ID or CHAIN_DEPLOYMENT)
+# Runtime secrets injected by host (never baked into image): PII_KEY, RELAYER_PRIVATE_KEY, ZK_ISSUER_KEY
+ENV CHAIN_ID="" CHAIN_RPC_URL="" ORDER_OTP_THRESHOLD_INR="500"
 COPY contracts/deployments contracts/deployments
 COPY --from=web /src/apps/web/dist apps/web/dist
 RUN useradd --create-home disha && chown -R disha /app

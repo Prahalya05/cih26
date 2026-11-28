@@ -4,13 +4,14 @@
 
 import { useEffect, useState } from "react";
 import { call, isError } from "../lib/auth";
-import { useT } from "../lib/i18n";
+import { useT, type StringKey } from "../lib/i18n";
 import { emit } from "../lib/xray";
 import { Icon } from "./Icon";
 import { Pill } from "./ui";
 
+interface Reason { key: string; params?: Record<string, string | number> }
 interface Row { student: string; district?: string; unit: string; unit_name: { en: string; ta?: string }; level: number; ok: boolean;
-  checks: { name: string; ok: boolean | null; detail: string }[]; why: string[] }
+  checks: { name: string; ok: boolean | null; detail: string }[]; why: string[]; reasons?: Reason[] }
 
 export function PayCheck() {
   const { t, pick } = useT();
@@ -43,6 +44,11 @@ export function PayCheck() {
           <div className="mt-2 flex flex-wrap gap-1">
             {r.checks.map((c) => <Pill key={c.name} tone={c.ok ? "good" : c.ok === false ? "bad" : "neutral"}>{c.ok ? "✓" : c.ok === false ? "✗" : "?"} {t(`pc_${c.name}` as "pc_skill")}</Pill>)}
           </div>
+          {r.reasons && r.reasons.length > 0 && (
+            <ul className="mt-2 flex flex-col gap-0.5 rounded-lg bg-paper p-2 text-xs text-muted">
+              {r.reasons.map((rs, i) => <li key={i}>• {t(rs.key as StringKey, rs.params)}</li>)}
+            </ul>
+          )}
           {open === r.student && <ul className="mt-2 rounded-lg bg-paper p-2 font-mono text-xs">{r.why.map((w, i) => <li key={i}>{w}</li>)}</ul>}
         </article>
       ))}

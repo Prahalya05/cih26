@@ -11,7 +11,7 @@ import { db, type Action, type Student } from "../lib/db";
 import { kb } from "../lib/kb";
 import { analyse, EMPTY_PROFILE } from "../lib/profile";
 import { profileOf } from "../lib/skills";
-import { buildResume, loadExtras, saveExtras, type ResumeExtras } from "../lib/resume";
+import { buildResume, downloadResumeImage, loadExtras, saveExtras, type ResumeExtras } from "../lib/resume";
 import { apiFetch } from "../lib/api";
 import { recordEvents } from "../lib/events";
 import { emit } from "../lib/xray";
@@ -64,7 +64,7 @@ export default function Resume({ go, id }: { go: Go; id: string }) {
 
   return (
     <Screen title={t("myResume")} onBack={() => go({ name: "results", id, tab: "opps" })}>
-      <Card className="flex flex-col gap-3">
+      <Card className="print-resume flex flex-col gap-3">
         <div className="flex items-start gap-3">
           <span className="flex size-12 items-center justify-center rounded-full bg-paper text-3xl">{student.avatar}</span>
           <div className="min-w-0 flex-1">
@@ -93,7 +93,17 @@ export default function Resume({ go, id }: { go: Go; id: string }) {
         <p className="text-xs text-muted">{t("resumeSharesOnly")}</p>
       </Card>
 
-      <Card className="flex flex-col gap-2">
+      <div className="no-print grid grid-cols-2 gap-2">
+        <Button kind="soft" onClick={() => window.print()}><Icon name="file" className="size-5" />{t("resumeExportPdf")}</Button>
+        <Button kind="soft" onClick={() => void downloadResumeImage(resume, {
+          verified: t("verifiedSkill"), says: t("saysSkill"), skills: t("skills"),
+          education: t("education"), experience: t("experience"), languages: t("languages"),
+          madeByDisha: t("madeByDisha"),
+          skillName: (sid) => pick(kb.skills[sid]?.name ?? { en: sid }),
+        })}><Icon name="share" className="size-5" />{t("resumeExportImage")}</Button>
+      </div>
+
+      <Card className="no-print flex flex-col gap-2">
         <p className="font-bold">{t("addLine")}</p>
         <div className="flex gap-1.5">
           {(["experience", "education"] as const).map((k) => (
@@ -106,7 +116,7 @@ export default function Resume({ go, id }: { go: Go; id: string }) {
         </div>
       </Card>
 
-      <Card className="flex flex-col gap-2">
+      <Card className="no-print flex flex-col gap-2">
         <p className="font-bold">{t("uploadOldResume")}</p>
         <p className="text-sm text-muted">{t("uploadOldResumeHint")}</p>
         <label className="inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-accent font-bold text-accent-dark">

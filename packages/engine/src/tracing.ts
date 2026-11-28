@@ -33,6 +33,7 @@ export const EVIDENCE_WEIGHTS = {
   order_confirmed: 2,
 };
 export const MAX_CONFIRMED_ORDERS = 5;  // up to 10 in total, then more orders add nothing
+export const MAX_ORDERS_PER_BUYER = 2;
 const HALF_LIFE_DAYS = { said: 365, shown: 730 };
 const LEARN_PER_WEEK = 0.05;
 const LEARN_MAX = 0.2;
@@ -245,6 +246,7 @@ function evidencePieces(events: EvidenceEvent[], g: Graph, opts: TraceOptions): 
   for (const [key, list] of itemGroups) groupEnd.set(list[list.length - 1].id, key);
 
   const confirmedOrders = new Map<string, number>();
+  const buyerCounts = new Map<string, number>();
 
   for (const e of sorted) {
     const p = e.payload as Record<string, unknown>;
@@ -312,6 +314,14 @@ function evidencePieces(events: EvidenceEvent[], g: Graph, opts: TraceOptions): 
             const good = p.quality === true;
             const lik = good && p.rehire === true ? ORDER_GOOD : good ? ORDER_OK : ORDER_POOR;
             const otpOrTeacher = p.buyer_phone_verified === true || p.verified_by === "teacher";
+            const bhmac = typeof p.buyer_hmac === "string" && p.buyer_hmac ? p.buyer_hmac : null;
+            if (bhmac && (buyerCounts.get(bhmac) ?? 0) >= MAX_ORDERS_PER_BUYER) {
+              pieces.push({ ...base, kind: "order_buyer_capped", units, lik: ORDER_UNCONFIRMED, weight: 0,
+                said: false, shown: false, paid: false,
+                undo: { lik: ORDER_UNCONFIRMED, weight: EVIDENCE_WEIGHTS.order_unconfirmed, at: target.created_at } });
+              break;
+            }
+            if (bhmac) buyerCounts.set(bhmac, (buyerCounts.get(bhmac) ?? 0) + 1);
             const baseW = otpOrTeacher ? EVIDENCE_WEIGHTS.order_confirmed : EVIDENCE_WEIGHTS.order_confirmed_no_otp;
             const weight = n < MAX_CONFIRMED_ORDERS ? baseW : 0;
             confirmedOrders.set(key, n + 1);

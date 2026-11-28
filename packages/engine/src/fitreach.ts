@@ -108,7 +108,7 @@ function atLeast(p: number[], level: number): number {
   return s;
 }
 
-function cosine(a: number[], b: number[]): number {
+export function cosine(a: number[], b: number[]): number {
   const na = Math.sqrt(pySum(a.map((x) => x * x)));
   const nb = Math.sqrt(pySum(b.map((x) => x * x)));
   return na === 0 || nb === 0 ? 0 : pySum(a.map((x, i) => x * b[i])) / (na * nb);

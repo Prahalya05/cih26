@@ -17,6 +17,7 @@ import { linkSchoolCode, useAccount } from "../lib/auth";
 import { TeacherAreaTabs } from "../components/TeacherAreaTabs";
 import { autoConfirmed, rubricFor, samplesToConfirm } from "../lib/samples";
 import { DocsPanel, OverridePanel, SuggestPanel } from "../components/TeacherTools";
+import { IdentityGate } from "../components/IdentityGate";
 import type { StoredEvent } from "../lib/db";
 import { Icon } from "../components/Icon";
 import { integrityOf, SERIOUS, type Flag, type IntegritySummary } from "../lib/integrity";
@@ -160,6 +161,7 @@ export default function Teacher({ go }: { go: Go }) {
         <Stat value={pending} label={online ? "Sync" : "Offline"} />
       </div>
       {pending > 0 && online && <Button kind="soft" onClick={() => void syncNow()}><Icon name="sync" className="size-5" />Sync ({pending})</Button>}
+      {online && <Button kind="soft" onClick={() => go({ name: "schoolProfiles" })}><Icon name="users" className="size-5" />{t("schoolProfiles")}</Button>}
       {role === "student" && <p className="rounded-xl bg-brand-soft p-3 text-sm">{t("notTeacherPhone")}</p>}
 
       <WorkQueue students={students} />
@@ -407,6 +409,7 @@ function Stat({ value, label }: { value: number; label: string }) {
 
 function StudentRow({ s, a, profile, strong, open, onToggle, go }: { s: Student; a: Analysis; profile?: Profile; strong: boolean; open: boolean; onToggle: () => void; go: Go }) {
   const { t, pick } = useT();
+  const [witnessing, setWitnessing] = useState(false);
   const top = a.careers.careers[0];
   const fair = useLive(async () => integrityOf(await db.events.where("student_id").equals(s.id).toArray()), [s.id], [] as IntegritySummary[]);
   const needsLook = fair.some((f) => f.serious);
@@ -442,6 +445,9 @@ function StudentRow({ s, a, profile, strong, open, onToggle, go }: { s: Student;
             className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-3 text-sm font-bold"><Icon name="users" className="size-4" />{t("openProfile")}</button>
           <button onClick={() => go({ name: "graph", id: s.id, from: { name: "teacher" } })}
             className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-accent bg-surface px-3 text-sm font-bold text-accent-dark"><Icon name="chain" className="size-4" />{t("viewMap")}</button>
+          <button onClick={() => setWitnessing((w) => !w)}
+            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-3 text-sm font-bold"><Icon name="scan" className="size-4" />{t("witnessEnrolment")}</button>
+          {witnessing && <IdentityGate studentId={s.id} witnessMode onDone={() => setWitnessing(false)} />}
           {a.applications.length > 0 && (
             <div>
               <p className="mb-2 text-sm font-semibold text-muted">{t("applications")}</p>

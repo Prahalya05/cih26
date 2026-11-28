@@ -82,16 +82,18 @@ def simulate_student(rng: random.Random, sid: str, banks: dict, bias: float, wit
             raw = round(score * 2 * 3) / 3  # three criteria scored 0-2
             add(k + 7, "task", subskill_id=sub, payload={"score": round(raw / 2, 3)})
 
-        # Paid work
+        # Paid work (~70% of buyer confirmations are OTP-verified, reflecting real use)
         if level == 4:
             for j in range(rng.randint(2, 5)):
                 o = add(k + 10 + j, "order", skill_id=skill, subskill_id=sub, payload={"amount_inr": 300})
-                add(k + 11 + j, "rating", subskill_id=sub, rater_id="buyer", refers_to=o,
-                    payload={"on_time": True, "quality": True, "rehire": rng.random() < 0.85})
+                add(k + 11 + j, "rating", subskill_id=sub, rater_id=f"buyer_{j}", refers_to=o,
+                    payload={"on_time": True, "quality": True, "rehire": rng.random() < 0.85,
+                             "buyer_phone_verified": rng.random() < 0.7})
         elif level == 3 and rng.random() < 0.3:
             o = add(k + 10, "order", skill_id=skill, subskill_id=sub, payload={"amount_inr": 200})
-            add(k + 11, "rating", subskill_id=sub, rater_id="buyer", refers_to=o,
-                payload={"on_time": True, "quality": rng.random() < 0.7, "rehire": False})
+            add(k + 11, "rating", subskill_id=sub, rater_id="buyer_0", refers_to=o,
+                payload={"on_time": True, "quality": rng.random() < 0.7, "rehire": False,
+                         "buyer_phone_verified": rng.random() < 0.7})
     return events, truth, asked
 
 

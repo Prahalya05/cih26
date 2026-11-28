@@ -103,26 +103,35 @@ export function Heading({ children, eyebrow, action }: { children: ReactNode; ey
   );
 }
 
-/** Read text aloud. Hidden on phones with no voice for the current language. */
+/** Read text aloud, with a clear text fallback notice when no recorded/local/server voice works. */
 export function SpeakButton({ text, audioKey, className = "" }: { text: string; audioKey?: string; className?: string }) {
-  const { lang } = useT();
-  const [available, setAvailable] = useState(() => canSpeak(lang));
+  const { t, lang } = useT();
+  const [available, setAvailable] = useState(() => canSpeak(lang, audioKey));
+  const [fallbackShown, setFallbackShown] = useState(false);
   useEffect(() => {
-    setAvailable(canSpeak(lang));
+    setAvailable(canSpeak(lang, audioKey));
+    setFallbackShown(false);
     if (!("speechSynthesis" in window)) return;
-    const update = () => setAvailable(canSpeak(lang));
+    const update = () => setAvailable(canSpeak(lang, audioKey));
     speechSynthesis.addEventListener("voiceschanged", update);
     return () => speechSynthesis.removeEventListener("voiceschanged", update);
-  }, [lang]);
-  if (!available && !audioKey) return null;
+  }, [lang, audioKey]);
   return (
-    <button
-      onClick={(e) => { e.stopPropagation(); speak(text, lang, audioKey); }}
-      className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-accent-dark hover:border-accent active:bg-brand-soft ${className}`}
-      aria-label="Read aloud"
-    >
-      <Icon name="speaker" className="size-[18px]" />
-    </button>
+    <span className="inline-flex items-center gap-1.5">
+      <button
+        onClick={(e) => {
+          e.stopPropagation();
+          const ok = speak(text, lang, audioKey);
+          setFallbackShown(!ok);
+        }}
+        title={available ? undefined : t("voiceTextFallback")}
+        className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-accent-dark hover:border-accent active:bg-brand-soft ${className}`}
+        aria-label="Read aloud"
+      >
+        <Icon name="speaker" className="size-[18px]" />
+      </button>
+      {fallbackShown && <span className="rounded-lg bg-sun-soft px-2 py-1 text-xs text-warn">{t("voiceTextFallback")}</span>}
+    </span>
   );
 }
 
