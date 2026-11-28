@@ -15,7 +15,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -277,12 +277,24 @@ def school_profile(student_id: str, dev: Device = Depends(auth.role_in("teacher"
     return row["snapshot"]
 
 
-@router.get("/partners/profiles", summary="Allow-listed profiles visible to signed-in employers and donors",
+def _require_approved_partner(con, dev: Device) -> None:
+    if not dev.account_id:
+        raise HTTPException(403, "Partner account verification required")
+    acc = con.execute(
+        "select org_status from account where id = %s and disabled_at is null",
+        (dev.account_id,),
+    ).fetchone()
+    if not acc or acc.get("org_status") != "approved":
+        raise HTTPException(403, "Partner organisation is not approved yet")
+
+
+@router.get("/partners/profiles", summary="Allow-listed profiles visible to approved signed-in employers and donors",
             dependencies=[Depends(limit("partner_profile", per_minute=30))])
 def partner_profiles(dev: Device = Depends(auth.role_in("employer", "funder", "donor"))):
     with db.connect() as con:
+        _require_approved_partner(con, dev)
         rows = con.execute(
-            "select p.snapshot from published_profile p "
+            "select p.slug, p.snapshot from published_profile p "
             "join consent c on c.student_id = p.student_id "
             "left join guardian_otp g on g.student_id = p.student_id "
             "where p.visibility in ('verified_partners', 'public') "
@@ -290,13 +302,20 @@ def partner_profiles(dev: Device = Depends(auth.role_in("employer", "funder", "d
             "and (p.is_minor is false or c.method = 'paper_form' or g.verified_at is not null) "
             "order by p.updated_at desc limit 100"
         ).fetchall()
+        for r in rows:
+            con.execute(
+                "insert into published_profile_views(slug, day, views) values (%s, current_date, 1) "
+                "on conflict (slug, day) do update set views = published_profile_views.views + 1",
+                (r["slug"],),
+            )
     return {"profiles": [r["snapshot"] for r in rows]}
 
 
-@router.get("/partners/profiles/{slug}", summary="Single allow-listed profile for signed-in employers and donors",
+@router.get("/partners/profiles/{slug}", summary="Single allow-listed profile for approved signed-in employers and donors",
             dependencies=[Depends(limit("partner_profile", per_minute=30))])
 def partner_profile(slug: str, dev: Device = Depends(auth.role_in("employer", "funder", "donor"))):
     with db.connect() as con:
+        _require_approved_partner(con, dev)
         row = con.execute(
             "select p.snapshot from published_profile p "
             "join consent c on c.student_id = p.student_id "
@@ -306,8 +325,13 @@ def partner_profile(slug: str, dev: Device = Depends(auth.role_in("employer", "f
             "and (p.is_minor is false or c.method = 'paper_form' or g.verified_at is not null)",
             (slug,),
         ).fetchone()
-    if not row:
-        raise HTTPException(404, "Profile not found")
+        if not row:
+            raise HTTPException(404, "Profile not found")
+        con.execute(
+            "insert into published_profile_views(slug, day, views) values (%s, current_date, 1) "
+            "on conflict (slug, day) do update set views = published_profile_views.views + 1",
+            (slug,),
+        )
     return row["snapshot"]
 
 
@@ -330,3 +354,33 @@ def public_profile(slug: str, response: Response):
             "on conflict (slug, day) do update set views = published_profile_views.views + 1",
             (slug,))
     return row["snapshot"]
+
+
+class PartnerStatusIn(BaseModel):
+    status: Literal["pending", "approved", "rejected"]
+
+
+@router.get("/admin/partners", summary="List partner (employer/funder) accounts for verification (admin only)")
+def list_partners(x_admin_token: str | None = Header(None)):
+    from .v1 import _admin
+    _admin(x_admin_token)
+    with db.connect() as con:
+        rows = con.execute(
+            "select id, role, name, org, org_status, created_at from account "
+            "where role in ('employer', 'funder') and disabled_at is null order by created_at desc"
+        ).fetchall()
+    return {"partners": [dict(r) for r in rows]}
+
+
+@router.patch("/admin/partners/{account_id}", summary="Approve or reject a partner (employer/funder) account (admin only)")
+def set_partner_status(account_id: str, body: PartnerStatusIn, x_admin_token: str | None = Header(None)):
+    from .v1 import _admin
+    _admin(x_admin_token)
+    with db.connect() as con:
+        row = con.execute(
+            "update account set org_status = %s where id = %s and role in ('employer', 'funder') returning id, role, org, org_status",
+            (body.status, account_id),
+        ).fetchone()
+    if not row:
+        raise HTTPException(404, "Partner account not found")
+    return dict(row)

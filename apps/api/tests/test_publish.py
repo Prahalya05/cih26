@@ -117,10 +117,10 @@ def test_school_and_verified_partners_readers_and_refresh_snapshot(pg):
     other = PhoneClient(app, pg, teachers=("otherT",), default="otherT", schools={"otherT": "sch_other"})
     assert other.get("/v2/school/profiles/st_sch").status_code == 404
 
-    # Verified partners reader: employer/donor only, sees verified_partners snapshot
+    # Verified partners reader: employer/funder only (must be org_status='approved'), sees verified_partners snapshot
     with db.connect() as con:
-        con.execute("insert into account(id, role, name, login_kind, login_hash, login_masked, privacy_ok_at) values "
-                    "('acc_emp', 'employer', 'Emp', 'phone', %s, '98••••01', now())", (login_hash("9800000001"),))
+        con.execute("insert into account(id, role, name, login_kind, login_hash, login_masked, privacy_ok_at, org_status) values "
+                    "('acc_emp', 'employer', 'Emp', 'phone', %s, '98••••01', now(), 'approved')", (login_hash("9800000001"),))
         con.execute("insert into device(id, role, account_id, token_hash) values "
                     "('dev_emp', 'employer', 'acc_emp', 'tok_emp_hash')")
     from app import auth
@@ -173,3 +173,47 @@ def test_guardian_otp_teacher_only_differs_from_student_and_survives_sync(pg):
         {"id": "st_m", "consent": {"id": "c_m", "scopes": ["assess", "publish_profile"], "method": "otp", "granted_at": NOW + 1}},
     ], "events": []})
     assert c.post("/v2/profile/publish", json={"student_id": "st_m", "visibility": "verified_partners"}).status_code == 200
+
+
+def test_partner_verification_pending_403_and_minor_guardian_consent(pg, monkeypatch):
+    from fastapi.testclient import TestClient
+    from phones import PhoneClient
+    from app import auth, db, settings
+    from app.main import app
+    from app.routers.accounts import login_hash
+
+    monkeypatch.setattr(settings, "ADMIN_TOKEN", "adm-secret")
+    c = PhoneClient(app, pg)
+    c.post("/v2/sync", json={"device_id": "p1", "students": [
+        {"id": "st_ok", "name": "Anu", "birth_year": 2012, "district": "Salem",
+         "consent": {"id": "c_ok", "scopes": ["assess", "publish_profile"], "method": "paper_form", "granted_at": NOW}},
+        {"id": "st_unver", "name": "Bala", "birth_year": 2012, "district": "Erode",
+         "consent": {"id": "c_unver", "scopes": ["assess", "publish_profile"], "method": "otp", "granted_at": NOW}},
+    ], "events": []})
+    r_ok = c.post("/v2/profile/publish", json={"student_id": "st_ok", "visibility": "verified_partners"})
+    assert r_ok.status_code == 200
+    ok_slug = r_ok.json()["slug"]
+    # Minor with unverified otp cannot publish verified_partners
+    assert c.post("/v2/profile/publish", json={"student_id": "st_unver", "visibility": "verified_partners"}).status_code == 403
+
+    # Pending partner (default org_status='pending') gets 403
+    tok = auth.new_token()
+    with db.connect() as con:
+        con.execute("insert into account(id, role, name, org, login_kind, login_hash, login_masked, privacy_ok_at) values "
+                    "('acc_p', 'funder', 'Funder', 'Trust', 'phone', %s, '98••••99', now())", (login_hash("9800000099"),))
+        con.execute("insert into device(id, role, account_id, token_hash) values "
+                    "('dev_p', 'funder', 'acc_p', %s)", (auth.hash_token(tok),))
+    p_hdr = {"Authorization": f"Bearer {tok}"}
+    api = TestClient(app)
+    assert api.get("/v2/partners/profiles", headers=p_hdr).status_code == 403
+    assert api.get(f"/v2/partners/profiles/{ok_slug}", headers=p_hdr).status_code == 403
+
+    # Admin approves partner -> 200 and aggregate view count increments
+    assert api.patch("/v2/admin/partners/acc_p", json={"status": "approved"},
+                     headers={"x-admin-token": "adm-secret"}).status_code == 200
+    res = api.get("/v2/partners/profiles", headers=p_hdr)
+    assert res.status_code == 200 and len(res.json()["profiles"]) == 1
+    assert api.get(f"/v2/partners/profiles/{ok_slug}", headers=p_hdr).status_code == 200
+    with db.connect() as con:
+        views = con.execute("select views from published_profile_views where slug = %s", (ok_slug,)).fetchone()["views"]
+    assert views == 2

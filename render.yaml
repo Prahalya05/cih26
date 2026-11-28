@@ -17,6 +17,18 @@ services:
         generateValue: true
       - key: AUTH_SECRET       # keys the HMAC that hides phone numbers and emails (accounts.py)
         generateValue: true
+      - key: PII_KEY           # dedicated pgcrypto key for student_private (required when OTP_DEMO=0)
+        sync: false
+      - key: CHAIN_ID          # Proof Pays deployment file (contracts/deployments/<CHAIN_ID>.json)
+        value: "11155111"
+      - key: CHAIN_RPC_URL
+        value: "https://ethereum-sepolia-rpc.publicnode.com"
+      - key: RELAYER_PRIVATE_KEY
+        sync: false
+      - key: ZK_ISSUER_KEY
+        sync: false
+      - key: ORDER_OTP_THRESHOLD_INR
+        value: "500"
       - key: OTP_DEMO          # 1 = show sign-in codes on screen when they cannot be sent; 0 for a real pilot
         value: "1"
       - key: SMTP_HOST         # email codes; with SMTP_USER, SMTP_PASSWORD (and SMTP_PORT, SMTP_FROM)
@@ -47,3 +59,15 @@ services:
         value: "2"
       - key: DB_POOL_MAX       # per worker; keep workers x this under the Supabase pooler limit
         value: "5"             # 2 workers x 5 = 10, under the Supabase free pool of 15
+
+  - type: cron
+    name: disha-purge-buyer-data
+    runtime: docker
+    region: singapore
+    schedule: "0 2 * * *"      # daily at 02:00 UTC: purge buyer PII older than 365 days
+    dockerCommand: python scripts/purge_buyer_data.py
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: BUYER_DELETE_AFTER_DAYS
+        value: "365"

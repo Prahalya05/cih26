@@ -356,8 +356,8 @@ OTP_MAX_TRIES = 5
 
 def _client_fp(request: Request) -> str:
     """Salted fingerprint of the caller's network address and user-agent for anti-self-confirm."""
-    fwd = request.headers.get("x-forwarded-for", "")
-    ip = fwd.split(",")[0].strip() or (request.client.host if request.client else "unknown")
+    fwd = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",") if p.strip()]
+    ip = fwd[-1] if fwd else (request.client.host if request.client else "unknown")
     ua = request.headers.get("user-agent", "")[:160]
     return hmac.new(settings.AUTH_SECRET.encode("utf-8"), f"fp|{ip}|{ua}".encode("utf-8"), hashlib.sha256).hexdigest()
 
@@ -383,6 +383,7 @@ class ConfirmBodyIn(ConfirmIn):
 class ConfirmOtpIn(BaseModel):
     token: str = Field(min_length=4, max_length=128)
     phone: str = Field(min_length=6, max_length=32)
+    privacy_ok: bool = False
 
 
 class TeacherVerifyIn(BaseModel):
@@ -438,10 +439,7 @@ def _confirm_info_out(token: str) -> dict:
     skill = kb.skills().get(row["skill_id"], {}).get("name", {"en": row["skill_id"]})
     p = row["payload"] or {}
     amount = p.get("amount_inr")
-    otp_required = (
-        (isinstance(amount, (int, float)) and not isinstance(amount, bool) and amount > settings.ORDER_OTP_THRESHOLD_INR)
-        or bool(row.get("otp_code_hash") and not row.get("otp_verified_at"))
-    )
+    otp_required = bool(row.get("otp_code_hash") and not row.get("otp_verified_at"))
     return {"student": first, "skill": skill, "what": p.get("what", ""), "amount_inr": amount,
             "otp_required": otp_required,
             "privacy": {"kept": ["your three answers"], "optional": ["your name, shown to the student as a thank-you"],
@@ -457,6 +455,8 @@ def confirm_info_body(body: TokenIn):
 @router.post("/confirm/otp", summary="Buyer phone check: send a 6-digit OTP; keeps only HMAC(AUTH_SECRET, phone)",
              dependencies=[Depends(limit("confirm", per_minute=15))])
 def confirm_otp(body: ConfirmOtpIn):
+    if not body.privacy_ok:
+        raise HTTPException(400, "Please agree to the privacy notice first")
     from .accounts import login_hash, normalise
     kind, norm = normalise(body.phone)
     if kind != "phone":
@@ -466,7 +466,24 @@ def confirm_otp(body: ConfirmOtpIn):
     chash = hashlib.sha256(f"{bhmac}|{code}".encode("utf-8")).hexdigest()
     exp = datetime.now(tz=timezone.utc) + timedelta(minutes=OTP_TTL_MIN)
     with db.connect() as con:
-        _token_row(con, body.token)
+        row = _token_row(con, body.token)
+        sid = row["student_id"]
+        stu_accs = con.execute("select login_hash from account where student_id = %s and disabled_at is null",
+                               (sid,)).fetchall()
+        if any(hmac.compare_digest(a["login_hash"], bhmac) for a in stu_accs):
+            raise HTTPException(400, "Buyer phone cannot be the student's own phone")
+        priv = con.execute(
+            "select case when phone_enc is not null then pgp_sym_decrypt(phone_enc, %s::text) end as phone "
+            "from student_private where student_id = %s",
+            (settings.pii_key(), sid),
+        ).fetchone()
+        if priv and priv.get("phone"):
+            pkind, pnorm = normalise(priv["phone"])
+            if pkind == "phone" and hmac.compare_digest(login_hash(pnorm), bhmac):
+                raise HTTPException(400, "Buyer phone cannot be the student's own phone")
+        gotp = con.execute("select guardian_hmac from guardian_otp where student_id = %s", (sid,)).fetchone()
+        if gotp and gotp.get("guardian_hmac") and hmac.compare_digest(gotp["guardian_hmac"], bhmac):
+            raise HTTPException(400, "Buyer phone cannot be the guardian's phone")
         con.execute("update confirm_token set buyer_hmac = %s, otp_code_hash = %s, otp_expires_at = %s, otp_tries = 0, otp_verified_at = null where token = %s",
                     (bhmac, chash, exp, body.token))
     return {"ok": True, **({"demo_code": code} if settings.OTP_DEMO else {})}
@@ -484,11 +501,9 @@ def _apply_confirm(token: str, body: ConfirmIn, request: Request) -> dict:
         if weekly >= MAX_CONFIRMS_PER_WEEK:
             raise HTTPException(429, "Too many job confirmations this week for this student")
 
-        amount = (row["payload"] or {}).get("amount_inr")
-        requires_otp = isinstance(amount, (int, float)) and not isinstance(amount, bool) and amount > settings.ORDER_OTP_THRESHOLD_INR
+        # Do not trust amount_inr from the phone for OTP gating: OTP is never required to submit small jobs,
+        # but ONLY OTP-verified (or teacher-verified) confirmations unlock Level 4 in tracing.
         phone_verified = bool(row.get("otp_verified_at"))
-        if requires_otp and not row.get("otp_code_hash") and not phone_verified:
-            raise HTTPException(400, f"Buyer phone OTP is required for orders above ₹{settings.ORDER_OTP_THRESHOLD_INR}")
         if row.get("otp_code_hash") and not phone_verified:
             if not body.otp_code or not body.otp_code.strip():
                 raise HTTPException(400, "Enter the 6-digit code sent to your phone")
@@ -512,7 +527,7 @@ def _apply_confirm(token: str, body: ConfirmIn, request: Request) -> dict:
             "rehire": body.rehire,
             **({"buyer_name": body.buyer_name.strip()[:60]} if body.share_name and body.buyer_name and body.buyer_name.strip() else {}),
             **({"unverified": True, "self_confirm": True} if self_confirm else {}),
-            **({"buyer_phone_verified": True} if phone_verified else {}),
+            **({"buyer_phone_verified": True, "buyer_hmac": row["buyer_hmac"]} if phone_verified else {}),
         }
         con.execute(
             "insert into evidence_event(id, student_id, device_id, kind, skill_id, payload, rater_id, refers_to, created_at) "
@@ -527,6 +542,27 @@ def _apply_confirm(token: str, body: ConfirmIn, request: Request) -> dict:
              dependencies=[Depends(limit("confirm", per_minute=15))])
 def confirm_body(body: ConfirmBodyIn, request: Request):
     return _apply_confirm(body.token, body, request)
+
+
+@router.post("/confirm/delete", summary="Buyer deletes their own stored data (buyer_name, buyer_hmac, OTP fields) using the same token",
+             dependencies=[Depends(limit("confirm", per_minute=15))])
+def confirm_delete_data(body: TokenIn):
+    with db.connect() as con:
+        row = con.execute("select event_id from confirm_token where token = %s", (body.token,)).fetchone()
+        if not row:
+            raise HTTPException(404, "This link is not valid")
+        con.execute(
+            "update confirm_token set buyer_hmac = null, otp_code_hash = null, otp_expires_at = null, "
+            "otp_tries = 0, otp_verified_at = null, creator_fp = null, buyer_purged_at = now() "
+            "where token = %s",
+            (body.token,),
+        )
+        con.execute(
+            "update evidence_event set payload = payload - 'buyer_name' - 'buyer_hmac' "
+            "where refers_to = %s and kind = 'rating'",
+            (row["event_id"],),
+        )
+    return {"deleted": True}
 
 
 @router.post("/orders/{event_id}/teacher-verify", summary="Teacher verification bypass for a paid job (same school only)")

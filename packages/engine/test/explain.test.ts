@@ -9,7 +9,7 @@ import { explainCareer, scoreAllV2 } from "../src/fitreach.ts";
 import { careerDecision, schemeDecision } from "../src/trace.ts";
 import { uiModeOf, ageFromBirthYear } from "../src/uimode.ts";
 import { checkInterests, interestsFromKeywords, riasecFromClaims } from "../src/interests.ts";
-import { opportunityReadiness, rankOpportunities, type Opportunity } from "../src/readiness.ts";
+import { formatResumeText, opportunityReadiness, rankOpportunities, type Opportunity } from "../src/index.ts";
 import { personGraph } from "../src/persongraph.ts";
 import { registryOf } from "../src/registry.ts";
 
@@ -93,6 +93,46 @@ test("readiness: hard checks and skill share", () => {
   assert.deepEqual(r.gaps, ["ss_money_counting"]);
   const ranked = rankOpportunities(kb, [{ ...OPP, id: "b", min_age: 30 }, OPP], { levels: both, facts: {}, age: 19 });
   assert.equal(ranked[0].opp.id, "opp_test");
+  // Readiness first, then interest cosine: Almost+A stays after Ready+C, while Ready+A beats Ready+C
+  const opps: Opportunity[] = [
+    { ...OPP, id: "ready_c", riasec: "C" },
+    { ...OPP, id: "almost_a", riasec: "A", needs: [...OPP.needs, { id: "ss_stitch_machine", level: 4 }] },
+    { ...OPP, id: "ready_a", riasec: "A" },
+  ];
+  const byInterest = rankOpportunities(kb, opps, { levels: both, facts: {}, age: 19, riasec: { A: 1, C: 0 } });
+  assert.deepEqual(byInterest.map((x) => x.opp.id), ["ready_a", "ready_c", "almost_a"]);
+  assert.ok(byInterest[0].r.interest > byInterest[1].r.interest);
+});
+
+test("resume text export: first name only, verified vs says she can, chosen language", () => {
+  const text = formatResumeText(
+    {
+      source: "disha",
+      first_name: "Meena Kumari",
+      headline: "Aiming for: Tailor",
+      skills: [
+        { id: "sk_stitching", level: 3, verified: true },
+        { id: "sk_drawing", verified: false },
+      ],
+      education: ["Class 10"],
+      experience: ["School uniform stitching"],
+      languages: ["தமிழ்", "English"],
+    },
+    {
+      verified: "நிரூபிக்கப்பட்டது",
+      says: "சொன்னது",
+      skills: "திறன்கள்",
+      education: "கல்வி",
+      experience: "அனுபவம்",
+      languages: "மொழிகள்",
+      skillName: (id) => (id === "sk_stitching" ? "தையல்" : "ஓவியம்"),
+    },
+  );
+  assert.ok(text.startsWith("Meena\n"));
+  assert.ok(!text.includes("Kumari"));
+  assert.ok(text.includes("தையல் · L3 (✓ நிரூபிக்கப்பட்டது)"));
+  assert.ok(text.includes("ஓவியம் (சொன்னது)"));
+  assert.ok(text.includes("மொழிகள்: தமிழ், English"));
 });
 
 test("person graph links skills, careers and opportunities", () => {

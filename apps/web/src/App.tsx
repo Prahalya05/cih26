@@ -48,12 +48,15 @@ const Resume = lazy(() => import("./screens/Resume"));
 const Docs = lazy(() => import("./screens/Docs"));
 // Teacher courses, profiles and "who does what".
 const Courses = lazy(() => import("./screens/Courses"));
+const VoiceSettings = lazy(() => import("./screens/VoiceSettings"));
 const CourseScreen = lazy(() => import("./screens/Course"));
 const CourseBuilder = lazy(() => import("./screens/CourseBuilder"));
 const TeacherCourses = lazy(() => import("./screens/TeacherCourses"));
 const TeacherProfile = lazy(() => import("./screens/TeacherProfile"));
 const FindTeacher = lazy(() => import("./screens/FindTeacher"));
 const StudentProfile = lazy(() => import("./screens/StudentProfile"));
+const SchoolProfiles = lazy(() => import("./screens/SchoolProfiles"));
+const BrowseProfiles = lazy(() => import("./screens/BrowseProfiles"));
 const Roles = lazy(() => import("./screens/Roles"));
 // Online classrooms: teachers make them, students ask to join.
 const FindClass = lazy(() => import("./screens/FindClass"));
@@ -85,6 +88,7 @@ export type Route =
   | { name: "aimTrack"; id: string; track: string }
   | { name: "aimQuiz"; id: string; subject: string; mode: "check" | "practice"; track?: string }
   | { name: "account" }
+  | { name: "voiceSettings" }
   | { name: "jobs" }
   | { name: "resume"; id: string }
   | { name: "docs"; id: string }
@@ -95,6 +99,8 @@ export type Route =
   | { name: "teacherProfile"; teacherId?: string }
   | { name: "findTeacher" }
   | { name: "studentProfile"; id: string }
+  | { name: "schoolProfiles" }
+  | { name: "browseProfiles" }
   | { name: "roles" }
   | { name: "findClass" }
   | { name: "classrooms" };
@@ -230,6 +236,7 @@ export default function App() {
         {route.name === "aimTrack" && <AimTrack go={go} id={route.id} track={route.track} />}
         {route.name === "how" && <HowItDecides go={go} back={route.from ? () => go(route.from!) : signedOut ? () => go({ name: "home" }) : undefined} />}
         {route.name === "account" && <Account go={go} />}
+        {route.name === "voiceSettings" && <VoiceSettings go={go} />}
         {route.name === "jobs" && <Jobs go={go} />}
         {route.name === "resume" && <Resume go={go} id={route.id} />}
         {route.name === "docs" && <Docs go={go} id={route.id} />}
@@ -240,6 +247,8 @@ export default function App() {
         {route.name === "teacherProfile" && <TeacherProfile key={route.teacherId ?? "me"} go={go} teacherId={route.teacherId} />}
         {route.name === "findTeacher" && <FindTeacher go={go} />}
         {route.name === "studentProfile" && <StudentProfile go={go} id={route.id} />}
+        {route.name === "schoolProfiles" && <SchoolProfiles go={go} />}
+        {route.name === "browseProfiles" && <BrowseProfiles go={go} />}
         {route.name === "roles" && <Roles go={go} />}
         {route.name === "findClass" && <FindClass go={go} />}
         {route.name === "classrooms" && <Classrooms go={go} />}
@@ -250,7 +259,7 @@ export default function App() {
       {route.name === "rate" && <Rate go={go} id={route.id} mode={route.mode} />}
       {route.name === "privacy" && <Privacy go={go} id={route.id} />}
       </div>
-      {account && !confirmToken && !publicSlug && <BottomNav account={account} route={route} go={go} />}
+      {account && !confirmToken && !publicSlug && <BottomNav account={account} route={route} go={go} xray={xray} />}
       {xray && (
         <Suspense fallback={null}>
           <XRay onClose={() => { setXray(false); setXrayOn(false); }} onHow={() => go({ name: "how", from: route })} />

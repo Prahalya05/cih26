@@ -9,6 +9,7 @@ The relayer cannot cheat: the contract checks every proof, and the proof fixes t
 from __future__ import annotations
 
 import json
+import logging
 import os
 import time
 from functools import lru_cache
@@ -57,7 +58,14 @@ def deployment() -> dict:
         p = folder / f"{chain_id}.json"
         return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
     files = sorted(folder.glob("*.json")) if folder.is_dir() else []
-    return json.loads(files[0].read_text(encoding="utf-8")) if len(files) == 1 else {}
+    if len(files) == 1:
+        return json.loads(files[0].read_text(encoding="utf-8"))
+    if len(files) > 1:
+        logging.getLogger(__name__).warning(
+            "Multiple deployment files found in %s (%s) and neither CHAIN_ID nor CHAIN_DEPLOYMENT is set; chain disabled.",
+            folder, ", ".join(f.name for f in files),
+        )
+    return {}
 
 
 def rpc_url() -> str:

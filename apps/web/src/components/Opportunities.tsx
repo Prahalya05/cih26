@@ -89,6 +89,7 @@ function OppCard({ opp, r, applied, opened, onApply, onConfirm, onUndo }: {
           <p className="text-sm text-muted">{opp.org}{opp.district ? ` · ${opp.district}` : opp.state ? ` · ${opp.state}` : ""}{opp.mode === "remote" ? " · remote" : ""}</p>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             <Pill tone={r.status === "ready" ? "good" : r.status === "almost" ? "sun" : "neutral"}>{t(`opp_${r.status}`)} · {Math.round(r.skill_share * 100)}%</Pill>
+            {(r.interest ?? 0) >= 0.4 && <Pill tone="good">♥ {t("matchesWhatYouLike")}</Pill>}
             <Pill>{t(`kind_${opp.kind}` as StringKey)}</Pill>
             {opp.stipend_inr_month ? <Pill tone="brand">{t("stipend", { n: opp.stipend_inr_month.toLocaleString("en-IN") })}</Pill> : null}
             {opp.duration_months ? <Pill>{t("monthsN", { n: opp.duration_months })}</Pill> : null}

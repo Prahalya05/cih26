@@ -23,18 +23,20 @@ def test_groth16_verifier_matches_verification_key(tmp_path):
     assert any("alphax mismatch" in p for p in check_zk_vk.check_vk_match(vk_path=bad_vk))
 
 
-def test_chain_deployment_selects_by_chain_id_or_path(tmp_path, monkeypatch):
+def test_chain_deployment_selects_by_chain_id_or_path(tmp_path, monkeypatch, caplog):
     deps = tmp_path / "contracts" / "deployments"
     deps.mkdir(parents=True)
     (deps / "31337.json").write_text(json.dumps({"chain_id": 31337, "proofpays": "0x111"}), encoding="utf-8")
     (deps / "11155111.json").write_text(json.dumps({"chain_id": 11155111, "proofpays": "0x222"}), encoding="utf-8")
     monkeypatch.setattr(chain, "ROOT", tmp_path)
 
-    # Ambiguous without CHAIN_ID or CHAIN_DEPLOYMENT when >1 file exists
+    # Ambiguous without CHAIN_ID or CHAIN_DEPLOYMENT when >1 file exists -> logs warning
     monkeypatch.delenv("CHAIN_ID", raising=False)
     monkeypatch.delenv("CHAIN_DEPLOYMENT", raising=False)
     chain.deployment.cache_clear()
-    assert chain.deployment() == {}
+    with caplog.at_level("WARNING"):
+        assert chain.deployment() == {}
+    assert any("Multiple deployment files found" in r.message for r in caplog.records)
 
     # CHAIN_ID selects 11155111.json
     monkeypatch.setenv("CHAIN_ID", "11155111")

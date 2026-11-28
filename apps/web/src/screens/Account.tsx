@@ -83,6 +83,7 @@ export default function Account({ go }: { go: Go }) {
       </Card>
 
       <nav className="flex flex-col divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+        <Row icon="speaker" label={t("voiceSettings")} onClick={() => go({ name: "voiceSettings" })} />
         {account.role === "student" && account.student_id && <Row icon="users" label={t("myProfile")} onClick={() => go({ name: "studentProfile", id: account.student_id! })} />}
         {account.role === "teacher" && <Row icon="teacher" label={t("myTeacherProfile")} onClick={() => go({ name: "teacherProfile" })} />}
         {account.role === "teacher" && <Row icon="users" label={t("onlineClassrooms")} onClick={() => go({ name: "classrooms" })} />}

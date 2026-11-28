@@ -15,12 +15,16 @@ export function cachedDocs(studentId: string): Record<string, DocRow> {
   try { return JSON.parse(localStorage.getItem(cacheKey(studentId)) ?? "{}"); } catch { return {}; }
 }
 
-export async function fetchDocs(studentId: string): Promise<Record<string, DocRow>> {
-  const r = await call<{ docs: DocRow[] }>(`/v2/docs/${encodeURIComponent(studentId)}`);
-  if (isError(r)) return cachedDocs(studentId);
+export async function fetchDocsState(studentId: string): Promise<{ docs: Record<string, DocRow>; home_visit: boolean }> {
+  const r = await call<{ docs: DocRow[]; home_visit?: boolean }>(`/v2/docs/${encodeURIComponent(studentId)}`);
+  if (isError(r)) return { docs: cachedDocs(studentId), home_visit: false };
   const out = Object.fromEntries(r.docs.map((d) => [d.kind, d]));
   try { localStorage.setItem(cacheKey(studentId), JSON.stringify(out)); } catch { /* full */ }
-  return out;
+  return { docs: out, home_visit: Boolean(r.home_visit) };
+}
+
+export async function fetchDocs(studentId: string): Promise<Record<string, DocRow>> {
+  return (await fetchDocsState(studentId)).docs;
 }
 
 export async function uploadDoc(studentId: string, kind: DocKind, file: File): Promise<DocRow | { error: string }> {
@@ -38,6 +42,12 @@ export async function uploadDoc(studentId: string, kind: DocKind, file: File): P
 
 export async function verifyDoc(studentId: string, kind: DocKind, ok: boolean, income_inr?: number) {
   return call("/v2/docs/verify", { method: "POST", body: JSON.stringify({ student_id: studentId, kind, ok, income_inr }) });
+}
+
+export async function confirmHomeVisit(studentId: string, confirmed: boolean) {
+  return call<{ student_id: string; home_visit: boolean }>("/v2/docs/home-visit", {
+    method: "POST", body: JSON.stringify({ student_id: studentId, confirmed }),
+  });
 }
 
 export const statusOf = (docs: Record<string, DocRow>): Partial<Record<DocKind, DocStatus>> =>

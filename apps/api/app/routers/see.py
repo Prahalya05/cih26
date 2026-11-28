@@ -79,10 +79,11 @@ async def score_video(student_id: str = Form(...), rubric_id: str = Form(...), p
     except GeminiUnavailable:
         raise HTTPException(503, "AI scoring unavailable; a teacher will score this video") from None
     # Rules after the AI: is it really her (rule.identity), and may the system confirm the score itself (rule.autoconfirm)?
-    ident = trust.identity_check(_json(identity, {}))
+    raw_ident = _json(identity, {})
     with db.connect() as con:
+        from .trust import ai_kappa, verify_identity_submission
+        ident = verify_identity_submission(con, student_id, raw_ident) if raw_ident.get("enrolled") else trust.identity_check(raw_ident)
         rows = con.execute("select * from evidence_event where kind in ('work_sample', 'rating') order by created_at, id").fetchall()
-    from .trust import ai_kappa
     from .v2 import _row_to_event
     kappa, kappa_basis = ai_kappa([_row_to_event(r) for r in rows])
     flags = [str(f) for f in _json(integrity, []) if isinstance(f, str)][:10]

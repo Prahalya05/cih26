@@ -13,8 +13,9 @@ import { emit } from "../lib/xray";
 
 const KINDS = ["internship", "apprenticeship", "job", "mentorship", "training"] as const;
 const STATUSES = ["seen", "shortlisted", "not_selected", "hired"] as const;
+const RIASEC_CODES = ["R", "I", "A", "S", "E", "C"] as const;
 
-export interface Posting { id: string; opportunity: { id: string; kind: string; title: { en: string }; org: string; district?: string; stipend_inr_month?: number; needs: { id: string; level: number }[]; description_en?: string }; by: string; mine: boolean; applications: number | null; created_at: string }
+export interface Posting { id: string; opportunity: { id: string; kind: string; title: { en: string }; org: string; district?: string; stipend_inr_month?: number; needs: { id: string; level: number }[]; description_en?: string; riasec?: string }; by: string; mine: boolean; applications: number | null; created_at: string }
 interface Received { id: string; title: string; opportunity_id: string; status: string; message?: string; created_at: string; docs: Record<string, string>;
   resume: { first_name: string; headline?: string; skills: { id: string; level?: number; verified?: boolean }[]; education: string[]; experience: string[]; languages: string[] } }
 
@@ -41,6 +42,9 @@ export default function Jobs({ go }: { go: Go }) {
 
   return (
     <Screen title={account.role === "employer" ? (account.org || t("tabJobs")) : t("jobsTitle")} onBack={account.role === "teacher" ? () => go({ name: "teacher" }) : undefined}>
+      {account.role === "employer" && (
+        <Button kind="soft" onClick={() => go({ name: "browseProfiles" })}><Icon name="users" className="size-5" />{t("browseProfiles")}</Button>
+      )}
       <div className="grid grid-cols-3 gap-1 rounded-xl bg-line/60 p-1 text-sm font-bold">
         {(["apps", "post", "mine"] as const).map((k) => (
           <button key={k} onClick={() => setTab(k)} className={`min-h-10 rounded-lg ${tab === k ? "bg-surface shadow-sm" : "text-muted"}`}>
@@ -117,6 +121,7 @@ function PostForm({ onPosted }: { onPosted: () => void }) {
   const [months, setMonths] = useState("");
   const [minAge, setMinAge] = useState("");
   const [desc, setDesc] = useState("");
+  const [riasec, setRiasec] = useState<string[]>([]);
   const [needs, setNeeds] = useState<Record<string, number>>({});
   const [error, setError] = useState("");
   const skills = Object.entries(kb.skills).slice(0, 60);
@@ -125,6 +130,7 @@ function PostForm({ onPosted }: { onPosted: () => void }) {
     setError("");
     const body = { kind, title, org, district: district || null, stipend_inr_month: stipend ? Number(stipend) : null,
       duration_months: months ? Number(months) : null, min_age: minAge ? Number(minAge) : null, description: desc || null,
+      riasec: riasec.length ? riasec.join("") : null,
       needs: Object.entries(needs).map(([id, level]) => ({ id, level })) };
     const r = await call<{ id: string }>("/v2/postings", { method: "POST", body: JSON.stringify(body) });
     if (isError(r)) { setError(r.error); return; }
@@ -150,6 +156,21 @@ function PostForm({ onPosted }: { onPosted: () => void }) {
         <input className={field} placeholder={t("minAge")} inputMode="numeric" value={minAge} onChange={(e) => setMinAge(e.target.value.replace(/\D/g, ""))} />
       </div>
       <textarea className={`${field} min-h-20 py-2`} placeholder={t("postDescription")} value={desc} onChange={(e) => setDesc(e.target.value)} />
+      <div>
+        <p className="mb-1 text-sm font-bold">{t("postInterests")}</p>
+        <div className="flex flex-wrap gap-1.5">
+          {RIASEC_CODES.map((code) => {
+            const on = riasec.includes(code);
+            return (
+              <button key={code} type="button"
+                onClick={() => setRiasec((prev) => prev.includes(code) ? prev.filter((c) => c !== code) : prev.length < 3 ? [...prev, code] : prev)}
+                className={`rounded-full border px-2.5 py-1 text-xs font-bold ${on ? "border-brand bg-brand text-white" : "border-line"}`}>
+                {code} · {t(`riasec_${code}` as StringKey)}
+              </button>
+            );
+          })}
+        </div>
+      </div>
       <div>
         <p className="mb-1 text-sm font-bold">{t("skillsNeeded")}</p>
         <div className="flex max-h-48 flex-wrap gap-1.5 overflow-y-auto">

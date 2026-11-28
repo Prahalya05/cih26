@@ -28,4 +28,6 @@ export * from "./readiness.ts";
 export * from "./persongraph.ts";
 export * from "./aichecks.ts";
 export * from "./trust.ts";
+export * from "./resume.ts";
+export * from "./voice.ts";
 export * from "./courses.ts";

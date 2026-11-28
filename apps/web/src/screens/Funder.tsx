@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { createPublicClient, http, parseAbiItem, type Log } from "viem";
 import type { Go } from "../App";
-import { Pill, Screen } from "../components/ui";
+import { Button, Pill, Screen } from "../components/ui";
 import { useT } from "../lib/i18n";
 import { payConfig, type PayConfig } from "../lib/proof";
 import { Icon } from "../components/Icon";
@@ -62,6 +62,7 @@ export default function Funder({ go }: { go: Go }) {
   return (
     <Screen title={t("funderView")}>
       <p className="text-muted">{t("funderHint")}</p>
+      <Button kind="soft" onClick={() => go({ name: "browseProfiles" })}><Icon name="users" className="size-5" />{t("browseProfiles")}</Button>
       <PayCheck />
       {cfg === null && <p className="rounded-xl bg-sun-soft p-3 text-warn">{t("needInternet")}</p>}
       {cfg && !cfg.enabled && <p className="rounded-xl bg-sun-soft p-3 text-warn">{t(cfg.error ? "payChainOffline" : "payNotSetUp")}</p>}

@@ -3,8 +3,6 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-import add_join_code  # noqa: F401  (conftest puts scripts/ on the path)
-
 
 @pytest.fixture()
 def api(pg, monkeypatch):
@@ -140,6 +138,89 @@ def test_modes_link_school_and_student_isolation(api):
     assert prof["student"]["id"] == "stu_1" and len(prof["events"]) == 1
 
 
+def test_sms_provider_selection_and_no_pii_logs(monkeypatch, caplog):
+    import httpx
+    from app.adapters import sms
+
+    monkeypatch.delenv("SMS_PROVIDER", raising=False)
+    assert sms.get_sms_provider() is None
+
+    monkeypatch.setenv("SMS_PROVIDER", "msg91")
+    monkeypatch.setenv("MSG91_AUTH_KEY", "k_test")
+    monkeypatch.setenv("MSG91_TEMPLATE_ID", "tpl_1")
+    monkeypatch.setenv("SMS_DLT_TEMPLATE_ID", "1107160000000000001")
+    p = sms.get_sms_provider()
+    assert isinstance(p, sms.Msg91SmsProvider)
+
+    captured = {}
+
+    class Resp:
+        def raise_for_status(self):
+            return None
+
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        captured["kwargs"] = kwargs
+        return Resp()
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    assert p.send_otp("9876543210", "123456", minutes=10) is True
+    assert captured["kwargs"]["json"]["DLT_TE_ID"] == "1107160000000000001"
+    assert captured["kwargs"]["json"]["recipients"][0]["mobiles"] == "919876543210"
+
+    monkeypatch.setenv("SMS_PROVIDER", "twilio")
+    monkeypatch.setenv("TWILIO_ACCOUNT_SID", "AC123")
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "tok_123")
+    monkeypatch.setenv("TWILIO_FROM", "+15005550006")
+    tp = sms.get_sms_provider()
+    assert isinstance(tp, sms.TwilioSmsProvider)
+
+    def fail_post(url, **kwargs):
+        raise httpx.ConnectError("down")
+
+    monkeypatch.setattr(httpx, "post", fail_post)
+    with caplog.at_level("WARNING"):
+        assert tp.send_otp("9876543210", "654321", minutes=10) is False
+    assert "9876543210" not in caplog.text and "654321" not in caplog.text
+
+
+def test_sms_fake_provider_resend_limit_and_daily_cap(api, pg, monkeypatch):
+    from app.adapters import sms
+    from app.routers import accounts
+
+    sent = []
+
+    class FakeSms:
+        def send_otp(self, phone_10: str, code: str, *, minutes: int = 10, dlt_template_id: str | None = None) -> bool:
+            sent.append((phone_10, code, minutes, dlt_template_id))
+            return True
+
+    monkeypatch.setattr(sms, "get_sms_provider", lambda: FakeSms())
+    monkeypatch.setenv("SMS_DLT_TEMPLATE_ID", "dlt_999")
+
+    r1 = api.post("/v2/auth/otp", json={"login": "9876501234"})
+    assert r1.status_code == 200
+    body1 = r1.json()
+    assert body1["delivery"] == "sms" and "demo_code" not in body1
+    assert sent[0] == ("9876501234", sent[0][1], 10, "dlt_999")
+
+    # Resend within 30 seconds is rejected (429)
+    r_fast = api.post("/v2/auth/otp", json={"login": "9876501234"})
+    assert r_fast.status_code == 429
+
+    # Backdate existing OTPs > 30s and hit daily cap (default 5)
+    lh = accounts.login_hash("9876501234")
+    with psycopg.connect(pg, autocommit=True) as con:
+        for i in range(4):
+            con.execute(
+                "insert into login_otp(login_hash, code_hash, expires_at, created_at) "
+                "values (%s, %s, now() + interval '10 min', now() - interval '2 minutes')",
+                (lh, f"h{i}"),
+            )
+        con.execute("update login_otp set created_at = now() - interval '2 minutes' where login_hash = %s", (lh,))
+
+    r_cap = api.post("/v2/auth/otp", json={"login": "9876501234"})
+    assert r_cap.status_code == 429
 
 # ---------- real delivery (SMS / email) and signing in again after a long gap ----------
 

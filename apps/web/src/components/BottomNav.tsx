@@ -32,11 +32,11 @@ function tabsFor(a: Account): Tab[] {
   }
 }
 
-export function BottomNav({ account, route, go }: { account: Account; route: Route; go: Go }) {
+export function BottomNav({ account, route, go, xray = false }: { account: Account; route: Route; go: Go; xray?: boolean }) {
   const { t } = useT();
   const tabs = tabsFor(account);
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur-md" aria-label="Main">
+    <nav className={`fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur-md ${xray ? "lg:pr-[440px]" : ""}`} aria-label="Main">
       <ul className="mx-auto flex max-w-md">
         {tabs.map((tab) => {
           const active = tab.match.includes(route.name);

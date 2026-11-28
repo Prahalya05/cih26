@@ -2,8 +2,11 @@
 // Output: a recorded prompt if one exists (public/audio/manifest.json), otherwise the phone's text-to-speech.
 // Input: push-to-talk recording (record, then upload). Live streaming doesn't survive 2G/3G.
 
+import { lookupManifestAudio, resolveSpeakSource, summarizeVoiceCapabilities, type SpeakSource, type VoiceCapabilities } from "@disha/engine";
 import type { LangCode } from "./i18n";
 import { apiFetch } from "./api";
+
+export { lookupManifestAudio, resolveSpeakSource, summarizeVoiceCapabilities, type SpeakSource, type VoiceCapabilities };
 
 let manifest: Record<string, string> | null = null;
 fetch("/audio/manifest.json")
@@ -20,10 +23,28 @@ function voiceFor(lang: LangCode): SpeechSynthesisVoice | undefined {
   return voices.find((v) => v.lang.toLowerCase() === code) ?? voices.find((v) => v.lang.toLowerCase().startsWith(lang));
 }
 
+export function hasVoiceFor(lang: LangCode): boolean {
+  return !!voiceFor(lang);
+}
+
 /** True if this phone can read text aloud in the language (Tamil voices are missing on many cheap phones):
  *  its own voice, or the server's voice while online (see /v1/tts). */
-export function canSpeak(lang: LangCode): boolean {
-  return !!voiceFor(lang) || (typeof navigator !== "undefined" && navigator.onLine);
+export function canSpeak(lang: LangCode, key?: string): boolean {
+  return resolveSpeakSource({
+    manifest, lang, key, hasLocalVoice: !!voiceFor(lang),
+    online: typeof navigator !== "undefined" && navigator.onLine,
+  }) !== "text_fallback";
+}
+
+export function getVoiceCapabilities(lang: LangCode): VoiceCapabilities {
+  return summarizeVoiceCapabilities({
+    tamilVoice: hasVoiceFor("ta"),
+    localVoice: hasVoiceFor(lang),
+    liveDictation: canDictate(),
+    serverSpeech: typeof navigator !== "undefined" && navigator.onLine,
+    microphone: Recorder.supported(),
+    hasRecordedPrompts: !!manifest && Object.keys(manifest).length > 0,
+  });
 }
 
 // Spoken prompts made by the server, kept for this session (same text = same audio).
@@ -54,23 +75,34 @@ export function stopSpeaking() {
   if ("speechSynthesis" in window) speechSynthesis.cancel();
 }
 
-export function speak(text: string, lang: LangCode, key?: string): boolean {
+export function speakWithResult(text: string, lang: LangCode, key?: string): { ok: boolean; source: SpeakSource } {
   stopSpeaking();
-  const file = key && manifest?.[`${lang}/${key}`];
-  if (file) {
-    current = new Audio(`/audio/${file}`);
-    void current.play();
-    return true;
-  }
+  const online = typeof navigator !== "undefined" && navigator.onLine;
   const voice = voiceFor(lang);
-  // No voice for this language on the phone (common for Tamil): ask the server to speak it.
-  if (!voice) { if (navigator.onLine) void speakFromServer(text, lang); return navigator.onLine; }
-  const u = new SpeechSynthesisUtterance(text);
-  u.voice = voice;
-  u.lang = voice.lang;
-  u.rate = 0.9;
-  speechSynthesis.speak(u);
-  return true;
+  const source = resolveSpeakSource({ manifest, lang, key, hasLocalVoice: !!voice, online });
+  if (source === "recorded") {
+    const url = lookupManifestAudio(manifest, lang, key)!;
+    current = new Audio(url);
+    void current.play().catch(() => {});
+    return { ok: true, source };
+  }
+  if (source === "local_tts" && voice) {
+    const u = new SpeechSynthesisUtterance(text);
+    u.voice = voice;
+    u.lang = voice.lang;
+    u.rate = 0.9;
+    speechSynthesis.speak(u);
+    return { ok: true, source };
+  }
+  if (source === "server_tts") {
+    void speakFromServer(text, lang);
+    return { ok: true, source };
+  }
+  return { ok: false, source: "text_fallback" };
+}
+
+export function speak(text: string, lang: LangCode, key?: string): boolean {
+  return speakWithResult(text, lang, key).ok;
 }
 
 // Voices load asynchronously on Android Chrome.

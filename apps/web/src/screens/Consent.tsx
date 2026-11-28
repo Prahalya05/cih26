@@ -141,7 +141,7 @@ export default function Consent({ go, id }: { go: Go; id: string }) {
         )}
       </section>
 
-      <Button className="mt-auto" disabled={by === "otp" && !otpVerified} onClick={agree}><Icon name="check" className="size-5" />{t(by === "self_18plus" ? "consentAgreeSelf" : "consentAgree")}</Button>
+      <Button className="mt-2" disabled={by === "otp" && !otpVerified} onClick={agree}><Icon name="check" className="size-5" />{t(by === "self_18plus" ? "consentAgreeSelf" : "consentAgree")}</Button>
     </Screen>
   );
 }

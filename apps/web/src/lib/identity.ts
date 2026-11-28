@@ -9,6 +9,7 @@
 
 import type { IdentityInput } from "@disha/engine";
 import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
+import { apiFetch } from "./api";
 import { db } from "./db";
 import { loadModels } from "./video";
 
@@ -54,8 +55,18 @@ export async function openFrontCamera(video: HTMLVideoElement): Promise<() => vo
   return () => stream.getTracks().forEach((t) => t.stop());
 }
 
-/** Takes up to 3 good face pictures and keeps their average descriptor on the phone. */
-export async function enrolFace(studentId: string, video: HTMLVideoElement): Promise<boolean> {
+export async function descriptorHash(descriptor: number[] | Float32Array): Promise<string> {
+  const norm = Array.from(descriptor).map((v) => Math.round(v * 10000) / 10000).join(",");
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(norm));
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Takes up to 3 good face pictures, keeps their average descriptor on the phone, and uploads only its SHA-256 hash. */
+export async function enrolFace(
+  studentId: string,
+  video: HTMLVideoElement,
+  opts?: { witnessed?: boolean; idProofSeen?: boolean },
+): Promise<{ ok: boolean; witnessed?: boolean; error?: string }> {
   const f = await faceApi();
   const got: Float32Array[] = [];
   for (let i = 0; i < 12 && got.length < 3; i++) {
@@ -63,10 +74,48 @@ export async function enrolFace(studentId: string, video: HTMLVideoElement): Pro
     if (d) got.push(d);
     await new Promise((r) => setTimeout(r, 250));
   }
-  if (!got.length) return false;
+  if (!got.length) return { ok: false };
   const avg = Array.from(got[0]).map((_, k) => got.reduce((s, d) => s + d[k], 0) / got.length);
   await db.meta.put({ key: key(studentId), value: avg });
-  return true;
+  const hash = await descriptorHash(avg);
+  try {
+    const res = await apiFetch("/v2/identity/enrol", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        student_id: studentId,
+        descriptor_hash: hash,
+        witnessed: !!opts?.witnessed,
+        id_proof_seen: !!opts?.idProofSeen,
+      }),
+    });
+    if (!res.ok) {
+      const out = await res.json().catch(() => ({}));
+      if (opts?.witnessed) return { ok: false, error: typeof out.detail === "string" ? out.detail : "Error" };
+    } else {
+      const out = await res.json().catch(() => ({}));
+      return { ok: true, witnessed: !!out.witnessed };
+    }
+  } catch {
+    if (opts?.witnessed) return { ok: false, error: "Offline" };
+  }
+  return { ok: true, witnessed: false };
+}
+
+export type SignedChallenge = { nonce: string; asked: number; expires_at: number; signature: string };
+
+export async function fetchIdentityChallenge(studentId: string): Promise<SignedChallenge | null> {
+  try {
+    const res = await apiFetch("/v2/identity/challenge", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ student_id: studentId }),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as SignedChallenge;
+  } catch {
+    return null;
+  }
 }
 
 /** Fingers held up on one hand (0-5), from MediaPipe's 21 hand landmarks. */
@@ -84,7 +133,8 @@ export const randomFingers = () => 1 + Math.floor(Math.random() * 4); // 1-4
 
 /** Watches the front camera for `ms`: face distance per frame and the most common finger count. */
 export async function checkIdentity(studentId: string, video: HTMLVideoElement, asked: number, ms = 3500,
-  onFrame?: (x: { fingers: number; distance: number | null }) => void): Promise<IdentityInput> {
+  onFrame?: (x: { fingers: number; distance: number | null }) => void,
+  challenge?: SignedChallenge | null): Promise<IdentityInput> {
   const saved = (await db.meta.get(key(studentId)))?.value as number[] | undefined;
   const f = await faceApi();
   const models = await loadModels().catch(() => null);
@@ -109,5 +159,5 @@ export async function checkIdentity(studentId: string, video: HTMLVideoElement, 
     await new Promise((r) => setTimeout(r, 120));
   }
   const mode = counts.length ? [...counts].sort((a, b) => counts.filter((x) => x === b).length - counts.filter((x) => x === a).length)[0] : null;
-  return { enrolled: !!saved, distances, sampled, liveness: { asked, seen: mode } };
+  return { enrolled: !!saved, distances, sampled, liveness: { asked, seen: mode }, ...(challenge ? { challenge } : {}) };
 }

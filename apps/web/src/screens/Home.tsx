@@ -1,5 +1,5 @@
 import type { Go } from "../App";
-import { Icon, type IconName } from "../components/Icon";
+import { Icon } from "../components/Icon";
 import { Screen, SpeakButton, useLive } from "../components/ui";
 import { CARDS } from "../data/cards";
 import { db, hasScope, type Student } from "../lib/db";
@@ -92,23 +92,6 @@ export default function Home({ go }: { go: Go }) {
         </button>
       )}
 
-      {/* Teacher, donor and employer screens are reached by signing in with that role, not from a student's home. */}
-      {account?.role === "student" && account.student_id && (
-        <nav className="mt-auto flex flex-col divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
-          <HomeLink icon="idcard" label={t("myResume")} onClick={() => go({ name: "resume", id: account.student_id! })} />
-          <HomeLink icon="clipboard" label={t("myDocs")} onClick={() => go({ name: "docs", id: account.student_id! })} />
-        </nav>
-      )}
     </Screen>
-  );
-}
-
-function HomeLink({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
-  return (
-    <button onClick={onClick} className="flex min-h-14 items-center gap-3 px-4 text-left font-bold hover:bg-paper active:bg-paper">
-      <span className="flex size-9 items-center justify-center rounded-lg bg-brand-soft text-accent-dark"><Icon name={icon} /></span>
-      <span className="flex-1">{label}</span>
-      <Icon name="chevron" className="size-5 text-faint" />
-    </button>
   );
 }

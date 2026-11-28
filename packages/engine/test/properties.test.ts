@@ -212,4 +212,15 @@ test("property: unverified self-confirm order stays capped below level 4; teache
   ], kb.graph!, { now: NOW });
   assert.equal(noOtp.units.ss_stitch_machine.paid, false);
   assert.ok(noOtp.units.ss_stitch_machine.p[3] <= 0.4 + 1e-9);
+
+  // At most 2 confirmed orders from the same buyer_hmac count
+  const sameBuyer3 = foldEvents([
+    { id: "o1", student_id: "s1", device_id: "d1", kind: "order", skill_id: "sk_stitch", subskill_id: "ss_stitch_machine", payload: { amount_inr: 200 }, created_at: NOW - 6000 },
+    { id: "r1", student_id: "s1", device_id: "buyer_link", kind: "rating", skill_id: "sk_stitch", refers_to: "o1", rater_id: "b1", payload: { on_time: true, quality: true, rehire: true, buyer_phone_verified: true, buyer_hmac: "h_same" }, created_at: NOW - 5000 },
+    { id: "o2", student_id: "s1", device_id: "d1", kind: "order", skill_id: "sk_stitch", subskill_id: "ss_stitch_machine", payload: { amount_inr: 200 }, created_at: NOW - 4000 },
+    { id: "r2", student_id: "s1", device_id: "buyer_link", kind: "rating", skill_id: "sk_stitch", refers_to: "o2", rater_id: "b2", payload: { on_time: true, quality: true, rehire: true, buyer_phone_verified: true, buyer_hmac: "h_same" }, created_at: NOW - 3000 },
+    { id: "o3", student_id: "s1", device_id: "d1", kind: "order", skill_id: "sk_stitch", subskill_id: "ss_stitch_machine", payload: { amount_inr: 200 }, created_at: NOW - 2000 },
+    { id: "r3", student_id: "s1", device_id: "buyer_link", kind: "rating", skill_id: "sk_stitch", refers_to: "o3", rater_id: "b3", payload: { on_time: true, quality: true, rehire: true, buyer_phone_verified: true, buyer_hmac: "h_same" }, created_at: NOW - 1000 },
+  ], kb.graph!, { now: NOW });
+  assert.equal(sameBuyer3.units.ss_stitch_machine.history.at(-1)?.kind, "order_buyer_capped");
 });

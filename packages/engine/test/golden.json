@@ -84485,6 +84485,1142 @@
    }
   }
  ],
+ "paycheck": [
+  {
+   "input": {
+    "skill": {
+     "unit": "ss_x",
+     "level": 3,
+     "needLevel": 3,
+     "performance": true,
+     "overriddenUp": false
+    },
+    "income_inr": null,
+    "verified_docs": [],
+    "consent_share": true,
+    "identity": "verified",
+    "already_paid": false
+   },
+   "result": {
+    "ok": false,
+    "checks": [
+     {
+      "name": "skill",
+      "ok": true,
+      "detail": "level 3 ≥ 3, shown by her own work"
+     },
+     {
+      "name": "need",
+      "ok": null,
+      "detail": "signals 0/2 (none); verified income ₹? ≤ ₹150,000"
+     },
+     {
+      "name": "consent",
+      "ok": true,
+      "detail": "her family agreed to share her proof with funders"
+     },
+     {
+      "name": "identity",
+      "ok": true,
+      "detail": "the person in her task video is her (verified)"
+     },
+     {
+      "name": "once",
+      "ok": true,
+      "detail": "not already paid for this milestone"
+     }
+    ],
+    "why": [
+     "skill: level 3 ≥ 3, shown by her own work ✓",
+     "need: signals 0/2 (none); verified income ₹? ≤ ₹150,000 ?",
+     "consent: her family agreed to share her proof with funders ✓",
+     "identity: the person in her task video is her (verified) ✓",
+     "once: not already paid for this milestone ✓",
+     "→ hold: not every check passed"
+    ],
+    "reasons": [
+     {
+      "key": "pc_r_skill_ok",
+      "params": {
+       "level": 3,
+       "needLevel": 3
+      }
+     },
+     {
+      "key": "pc_r_need_signals",
+      "params": {
+       "count": 0,
+       "min": 2
+      }
+     },
+     {
+      "key": "pc_r_income_missing",
+      "params": {
+       "cap": "150,000"
+      }
+     },
+     {
+      "key": "pc_r_consent_ok"
+     },
+     {
+      "key": "pc_r_identity_verified"
+     },
+     {
+      "key": "pc_r_once_ok"
+     }
+    ]
+   }
+  },
+  {
+   "input": {
+    "skill": {
+     "unit": "ss_x",
+     "level": 3,
+     "needLevel": 3,
+     "performance": true,
+     "overriddenUp": false
+    },
+    "income_inr": 90000,
+    "verified_docs": [
+     "income_certificate"
+    ],
+    "consent_share": true,
+    "identity": "verified",
+    "already_paid": false
+   },
+   "result": {
+    "ok": false,
+    "checks": [
+     {
+      "name": "skill",
+      "ok": true,
+      "detail": "level 3 ≥ 3, shown by her own work"
+     },
+     {
+      "name": "need",
+      "ok": null,
+      "detail": "signals 1/2 (income_certificate); verified income ₹90,000 ≤ ₹150,000"
+     },
+     {
+      "name": "consent",
+      "ok": true,
+      "detail": "her family agreed to share her proof with funders"
+     },
+     {
+      "name": "identity",
+      "ok": true,
+      "detail": "the person in her task video is her (verified)"
+     },
+     {
+      "name": "once",
+      "ok": true,
+      "detail": "not already paid for this milestone"
+     }
+    ],
+    "why": [
+     "skill: level 3 ≥ 3, shown by her own work ✓",
+     "need: signals 1/2 (income_certificate); verified income ₹90,000 ≤ ₹150,000 ?",
+     "consent: her family agreed to share her proof with funders ✓",
+     "identity: the person in her task video is her (verified) ✓",
+     "once: not already paid for this milestone ✓",
+     "→ hold: not every check passed"
+    ],
+    "reasons": [
+     {
+      "key": "pc_r_skill_ok",
+      "params": {
+       "level": 3,
+       "needLevel": 3
+      }
+     },
+     {
+      "key": "pc_r_need_signals",
+      "params": {
+       "count": 1,
+       "min": 2
+      }
+     },
+     {
+      "key": "pc_r_sig_income_certificate"
+     },
+     {
+      "key": "pc_r_income_ok",
+      "params": {
+       "income": "90,000",
+       "cap": "150,000"
+      }
+     },
+     {
+      "key": "pc_r_consent_ok"
+     },
+     {
+      "key": "pc_r_identity_verified"
+     },
+     {
+      "key": "pc_r_once_ok"
+     }
+    ]
+   }
+  },
+  {
+   "input": {
+    "skill": {
+     "unit": "ss_x",
+     "level": 3,
+     "needLevel": 3,
+     "performance": true,
+     "overriddenUp": false
+    },
+    "income_inr": 90000,
+    "verified_docs": [
+     "income_certificate",
+     "ration_card_bpl"
+    ],
+    "consent_share": true,
+    "identity": "verified",
+    "already_paid": false
+   },
+   "result": {
+    "ok": true,
+    "checks": [
+     {
+      "name": "skill",
+      "ok": true,
+      "detail": "level 3 ≥ 3, shown by her own work"
+     },
+     {
+      "name": "need",
+      "ok": true,
+      "detail": "signals 2/2 (income_certificate, ration_card_bpl); verified income ₹90,000 ≤ ₹150,000"
+     },
+     {
+      "name": "consent",
+      "ok": true,
+      "detail": "her family agreed to share her proof with funders"
+     },
+     {
+      "name": "identity",
+      "ok": true,
+      "detail": "the person in her task video is her (verified)"
+     },
+     {
+      "name": "once",
+      "ok": true,
+      "detail": "not already paid for this milestone"
+     }
+    ],
+    "why": [
+     "skill: level 3 ≥ 3, shown by her own work ✓",
+     "need: signals 2/2 (income_certificate, ration_card_bpl); verified income ₹90,000 ≤ ₹150,000 ✓",
+     "consent: her family agreed to share her proof with funders ✓",
+     "identity: the person in her task video is her (verified) ✓",
+     "once: not already paid for this milestone ✓",
+     "→ may be paid"
+    ],
+    "reasons": [
+     {
+      "key": "pc_r_skill_ok",
+      "params": {
+       "level": 3,
+       "needLevel": 3
+      }
+     },
+     {
+      "key": "pc_r_need_signals",
+      "params": {
+       "count": 2,
+       "min": 2
+      }
+     },
+     {
+      "key": "pc_r_sig_income_certificate"
+     },
+     {
+      "key": "pc_r_sig_ration_card_bpl"
+     },
+     {
+      "key": "pc_r_income_ok",
+      "params": {
+       "income": "90,000",
+       "cap": "150,000"
+      }
+     },
+     {
+      "key": "pc_r_consent_ok"
+     },
+     {
+      "key": "pc_r_identity_verified"
+     },
+     {
+      "key": "pc_r_once_ok"
+     }
+    ]
+   }
+  },
+  {
+   "input": {
+    "skill": {
+     "unit": "ss_x",
+     "level": 3,
+     "needLevel": 3,
+     "performance": true,
+     "overriddenUp": false
+    },
+    "income_inr": 90000,
+    "verified_docs": [
+     "income_certificate",
+     "scholarship_letter"
+    ],
+    "consent_share": true,
+    "identity": "verified",
+    "already_paid": false
+   },
+   "result": {
+    "ok": true,
+    "checks": [
+     {
+      "name": "skill",
+      "ok": true,
+      "detail": "level 3 ≥ 3, shown by her own work"
+     },
+     {
+      "name": "need",
+      "ok": true,
+      "detail": "signals 2/2 (income_certificate, scholarship_letter); verified income ₹90,000 ≤ ₹150,000"
+     },
+     {
+      "name": "consent",
+      "ok": true,
+      "detail": "her family agreed to share her proof with funders"
+     },
+     {
+      "name": "identity",
+      "ok": true,
+      "detail": "the person in her task video is her (verified)"
+     },
+     {
+      "name": "once",
+      "ok": true,
+      "detail": "not already paid for this milestone"
+     }
+    ],
+    "why": [
+     "skill: level 3 ≥ 3, shown by her own work ✓",
+     "need: signals 2/2 (income_certificate, scholarship_letter); verified income ₹90,000 ≤ ₹150,000 ✓",
+     "consent: her family agreed to share her proof with funders ✓",
+     "identity: the person in her task video is her (verified) ✓",
+     "once: not already paid for this milestone ✓",
+     "→ may be paid"
+    ],
+    "reasons": [
+     {
+      "key": "pc_r_skill_ok",
+      "params": {
+       "level": 3,
+       "needLevel": 3
+      }
+     },
+     {
+      "key": "pc_r_need_signals",
+      "params": {
+       "count": 2,
+       "min": 2
+      }
+     },
+     {
+      "key": "pc_r_sig_income_certificate"
+     },
+     {
+      "key": "pc_r_sig_scholarship_letter"
+     },
+     {
+      "key": "pc_r_income_ok",
+      "params": {
+       "income": "90,000",
+       "cap": "150,000"
+      }
+     },
+     {
+      "key": "pc_r_consent_ok"
+     },
+     {
+      "key": "pc_r_identity_verified"
+     },
+     {
+      "key": "pc_r_once_ok"
+     }
+    ]
+   }
+  },
+  {
+   "input": {
+    "skill": {
+     "unit": "ss_x",
+     "level": 3,
+     "needLevel": 3,
+     "performance": true,
+     "overriddenUp": false
+    },
+    "income_inr": null,
+    "verified_docs": [
+     "ration_card_bpl",
+     "scholarship_letter"
+    ],
+    "consent_share": true,
+    "identity": "verified",
+    "already_paid": false
+   },
+   "result": {
+    "ok": true,
+    "checks": [
+     {
+      "name": "skill",
+      "ok": true,
+      "detail": "level 3 ≥ 3, shown by her own work"
+     },
+     {
+      "name": "need",
+      "ok": true,
+      "detail": "signals 2/2 (ration_card_bpl, scholarship_letter); verified income ₹? ≤ ₹150,000"
+     },
+     {
+      "name": "consent",
+      "ok": true,
+      "detail": "her family agreed to share her proof with funders"
+     },
+     {
+      "name": "identity",
+      "ok": true,
+      "detail": "the person in her task video is her (verified)"
+     },
+     {
+      "name": "once",
+      "ok": true,
+      "detail": "not already paid for this milestone"
+     }
+    ],
+    "why": [
+     "skill: level 3 ≥ 3, shown by her own work ✓",
+     "need: signals 2/2 (ration_card_bpl, scholarship_letter); verified income ₹? ≤ ₹150,000 ✓",
+     "consent: her family agreed to share her proof with funders ✓",
+     "identity: the person in her task video is her (verified) ✓",
+     "once: not already paid for this milestone ✓",
+     "→ may be paid"
+    ],
+    "reasons": [
+     {
+      "key": "pc_r_skill_ok",
+      "params": {
+       "level": 3,
+       "needLevel": 3
+      }
+     },
+     {
+      "key": "pc_r_need_signals",
+      "params": {
+       "count": 2,
+       "min": 2
+      }
+     },
+     {
+      "key": "pc_r_sig_ration_card_bpl"
+     },
+     {
+      "key": "pc_r_sig_scholarship_letter"
+     },
+     {
+      "key": "pc_r_income_missing",
+      "params": {
+       "cap": "150,000"
+      }
+     },
+     {
+      "key": "pc_r_consent_ok"
+     },
+     {
+      "key": "pc_r_identity_verified"
+     },
+     {
+      "key": "pc_r_once_ok"
+     }
+    ]
+   }
+  },
+  {
+   "input": {
+    "skill": {
+     "unit": "ss_x",
+     "level": 3,
+     "needLevel": 3,
+     "performance": true,
+     "overriddenUp": false
+    },
+    "income_inr": 90000,
+    "verified_docs": [
+     "income_certificate"
+    ],
+    "home_visit": true,
+    "consent_share": true,
+    "identity": "verified",
+    "already_paid": false
+   },
+   "result": {
+    "ok": true,
+    "checks": [
+     {
+      "name": "skill",
+      "ok": true,
+      "detail": "level 3 ≥ 3, shown by her own work"
+     },
+     {
+      "name": "need",
+      "ok": true,
+      "detail": "signals 2/2 (income_certificate, home_visit); verified income ₹90,000 ≤ ₹150,000"
+     },
+     {
+      "name": "consent",
+      "ok": true,
+      "detail": "her family agreed to share her proof with funders"
+     },
+     {
+      "name": "identity",
+      "ok": true,
+      "detail": "the person in her task video is her (verified)"
+     },
+     {
+      "name": "once",
+      "ok": true,
+      "detail": "not already paid for this milestone"
+     }
+    ],
+    "why": [
+     "skill: level 3 ≥ 3, shown by her own work ✓",
+     "need: signals 2/2 (income_certificate, home_visit); verified income ₹90,000 ≤ ₹150,000 ✓",
+     "consent: her family agreed to share her proof with funders ✓",
+     "identity: the person in her task video is her (verified) ✓",
+     "once: not already paid for this milestone ✓",
+     "→ may be paid"
+    ],
+    "reasons": [
+     {
+      "key": "pc_r_skill_ok",
+      "params": {
+       "level": 3,
+       "needLevel": 3
+      }
+     },
+     {
+      "key": "pc_r_need_signals",
+      "params": {
+       "count": 2,
+       "min": 2
+      }
+     },
+     {
+      "key": "pc_r_sig_income_certificate"
+     },
+     {
+      "key": "pc_r_sig_home_visit"
+     },
+     {
+      "key": "pc_r_income_ok",
+      "params": {
+       "income": "90,000",
+       "cap": "150,000"
+      }
+     },
+     {
+      "key": "pc_r_consent_ok"
+     },
+     {
+      "key": "pc_r_identity_verified"
+     },
+     {
+      "key": "pc_r_once_ok"
+     }
+    ]
+   }
+  },
+  {
+   "input": {
+    "skill": {
+     "unit": "ss_x",
+     "level": 3,
+     "needLevel": 3,
+     "performance": true,
+     "overriddenUp": false
+    },
+    "income_inr": null,
+    "verified_docs": [],
+    "home_visit": true,
+    "consent_share": true,
+    "identity": "verified",
+    "already_paid": false
+   },
+   "result": {
+    "ok": false,
+    "checks": [
+     {
+      "name": "skill",
+      "ok": true,
+      "detail": "level 3 ≥ 3, shown by her own work"
+     },
+     {
+      "name": "need",
+      "ok": null,
+      "detail": "signals 1/2 (home_visit); verified income ₹? ≤ ₹150,000"
+     },
+     {
+      "name": "consent",
+      "ok": true,
+      "detail": "her family agreed to share her proof with funders"
+     },
+     {
+      "name": "identity",
+      "ok": true,
+      "detail": "the person in her task video is her (verified)"
+     },
+     {
+      "name": "once",
+      "ok": true,
+      "detail": "not already paid for this milestone"
+     }
+    ],
+    "why": [
+     "skill: level 3 ≥ 3, shown by her own work ✓",
+     "need: signals 1/2 (home_visit); verified income ₹? ≤ ₹150,000 ?",
+     "consent: her family agreed to share her proof with funders ✓",
+     "identity: the person in her task video is her (verified) ✓",
+     "once: not already paid for this milestone ✓",
+     "→ hold: not every check passed"
+    ],
+    "reasons": [
+     {
+      "key": "pc_r_skill_ok",
+      "params": {
+       "level": 3,
+       "needLevel": 3
+      }
+     },
+     {
+      "key": "pc_r_need_signals",
+      "params": {
+       "count": 1,
+       "min": 2
+      }
+     },
+     {
+      "key": "pc_r_sig_home_visit"
+     },
+     {
+      "key": "pc_r_income_missing",
+      "params": {
+       "cap": "150,000"
+      }
+     },
+     {
+      "key": "pc_r_consent_ok"
+     },
+     {
+      "key": "pc_r_identity_verified"
+     },
+     {
+      "key": "pc_r_once_ok"
+     }
+    ]
+   }
+  },
+  {
+   "input": {
+    "skill": {
+     "unit": "ss_x",
+     "level": 3,
+     "needLevel": 3,
+     "performance": true,
+     "overriddenUp": false
+    },
+    "income_inr": 200000,
+    "verified_docs": [
+     "income_certificate",
+     "ration_card_bpl"
+    ],
+    "consent_share": true,
+    "identity": "verified",
+    "already_paid": false
+   },
+   "result": {
+    "ok": false,
+    "checks": [
+     {
+      "name": "skill",
+      "ok": true,
+      "detail": "level 3 ≥ 3, shown by her own work"
+     },
+     {
+      "name": "need",
+      "ok": false,
+      "detail": "signals 2/2 (income_certificate, ration_card_bpl); verified income ₹200,000 ≤ ₹150,000"
+     },
+     {
+      "name": "consent",
+      "ok": true,
+      "detail": "her family agreed to share her proof with funders"
+     },
+     {
+      "name": "identity",
+      "ok": true,
+      "detail": "the person in her task video is her (verified)"
+     },
+     {
+      "name": "once",
+      "ok": true,
+      "detail": "not already paid for this milestone"
+     }
+    ],
+    "why": [
+     "skill: level 3 ≥ 3, shown by her own work ✓",
+     "need: signals 2/2 (income_certificate, ration_card_bpl); verified income ₹200,000 ≤ ₹150,000 ✗",
+     "consent: her family agreed to share her proof with funders ✓",
+     "identity: the person in her task video is her (verified) ✓",
+     "once: not already paid for this milestone ✓",
+     "→ hold: not every check passed"
+    ],
+    "reasons": [
+     {
+      "key": "pc_r_skill_ok",
+      "params": {
+       "level": 3,
+       "needLevel": 3
+      }
+     },
+     {
+      "key": "pc_r_need_signals",
+      "params": {
+       "count": 2,
+       "min": 2
+      }
+     },
+     {
+      "key": "pc_r_sig_income_certificate"
+     },
+     {
+      "key": "pc_r_sig_ration_card_bpl"
+     },
+     {
+      "key": "pc_r_income_high",
+      "params": {
+       "income": "200,000",
+       "cap": "150,000"
+      }
+     },
+     {
+      "key": "pc_r_consent_ok"
+     },
+     {
+      "key": "pc_r_identity_verified"
+     },
+     {
+      "key": "pc_r_once_ok"
+     }
+    ]
+   }
+  },
+  {
+   "input": {
+    "skill": {
+     "unit": "ss_x",
+     "level": 3,
+     "needLevel": 3,
+     "performance": true,
+     "overriddenUp": false
+    },
+    "income_inr": 200000,
+    "verified_docs": [
+     "income_certificate",
+     "ration_card_bpl"
+    ],
+    "max_income_inr": 250000,
+    "consent_share": true,
+    "identity": "verified",
+    "already_paid": false
+   },
+   "result": {
+    "ok": true,
+    "checks": [
+     {
+      "name": "skill",
+      "ok": true,
+      "detail": "level 3 ≥ 3, shown by her own work"
+     },
+     {
+      "name": "need",
+      "ok": true,
+      "detail": "signals 2/2 (income_certificate, ration_card_bpl); verified income ₹200,000 ≤ ₹250,000"
+     },
+     {
+      "name": "consent",
+      "ok": true,
+      "detail": "her family agreed to share her proof with funders"
+     },
+     {
+      "name": "identity",
+      "ok": true,
+      "detail": "the person in her task video is her (verified)"
+     },
+     {
+      "name": "once",
+      "ok": true,
+      "detail": "not already paid for this milestone"
+     }
+    ],
+    "why": [
+     "skill: level 3 ≥ 3, shown by her own work ✓",
+     "need: signals 2/2 (income_certificate, ration_card_bpl); verified income ₹200,000 ≤ ₹250,000 ✓",
+     "consent: her family agreed to share her proof with funders ✓",
+     "identity: the person in her task video is her (verified) ✓",
+     "once: not already paid for this milestone ✓",
+     "→ may be paid"
+    ],
+    "reasons": [
+     {
+      "key": "pc_r_skill_ok",
+      "params": {
+       "level": 3,
+       "needLevel": 3
+      }
+     },
+     {
+      "key": "pc_r_need_signals",
+      "params": {
+       "count": 2,
+       "min": 2
+      }
+     },
+     {
+      "key": "pc_r_sig_income_certificate"
+     },
+     {
+      "key": "pc_r_sig_ration_card_bpl"
+     },
+     {
+      "key": "pc_r_income_ok",
+      "params": {
+       "income": "200,000",
+       "cap": "250,000"
+      }
+     },
+     {
+      "key": "pc_r_consent_ok"
+     },
+     {
+      "key": "pc_r_identity_verified"
+     },
+     {
+      "key": "pc_r_once_ok"
+     }
+    ]
+   }
+  },
+  {
+   "input": {
+    "skill": {
+     "unit": "ss_x",
+     "level": 3,
+     "needLevel": 3,
+     "performance": true,
+     "overriddenUp": false
+    },
+    "income_inr": null,
+    "phone_income_inr": 50000,
+    "verified_docs": [
+     "ration_card_bpl",
+     "scholarship_letter"
+    ],
+    "consent_share": true,
+    "identity": "verified",
+    "already_paid": false
+   },
+   "result": {
+    "ok": true,
+    "checks": [
+     {
+      "name": "skill",
+      "ok": true,
+      "detail": "level 3 ≥ 3, shown by her own work"
+     },
+     {
+      "name": "need",
+      "ok": true,
+      "detail": "signals 2/2 (ration_card_bpl, scholarship_letter); verified income ₹? ≤ ₹150,000 (phone ignored (no verified doc))"
+     },
+     {
+      "name": "consent",
+      "ok": true,
+      "detail": "her family agreed to share her proof with funders"
+     },
+     {
+      "name": "identity",
+      "ok": true,
+      "detail": "the person in her task video is her (verified)"
+     },
+     {
+      "name": "once",
+      "ok": true,
+      "detail": "not already paid for this milestone"
+     }
+    ],
+    "why": [
+     "skill: level 3 ≥ 3, shown by her own work ✓",
+     "need: signals 2/2 (ration_card_bpl, scholarship_letter); verified income ₹? ≤ ₹150,000 (phone ignored (no verified doc)) ✓",
+     "consent: her family agreed to share her proof with funders ✓",
+     "identity: the person in her task video is her (verified) ✓",
+     "once: not already paid for this milestone ✓",
+     "→ may be paid"
+    ],
+    "reasons": [
+     {
+      "key": "pc_r_skill_ok",
+      "params": {
+       "level": 3,
+       "needLevel": 3
+      }
+     },
+     {
+      "key": "pc_r_need_signals",
+      "params": {
+       "count": 2,
+       "min": 2
+      }
+     },
+     {
+      "key": "pc_r_sig_ration_card_bpl"
+     },
+     {
+      "key": "pc_r_sig_scholarship_letter"
+     },
+     {
+      "key": "pc_r_phone_ignored",
+      "params": {
+       "phone": "50,000"
+      }
+     },
+     {
+      "key": "pc_r_consent_ok"
+     },
+     {
+      "key": "pc_r_identity_verified"
+     },
+     {
+      "key": "pc_r_once_ok"
+     }
+    ]
+   }
+  },
+  {
+   "input": {
+    "skill": {
+     "unit": "ss_x",
+     "level": 3,
+     "needLevel": 3,
+     "performance": true,
+     "overriddenUp": false
+    },
+    "income_inr": 100000,
+    "phone_income_inr": 108000,
+    "verified_docs": [
+     "income_certificate",
+     "ration_card_bpl"
+    ],
+    "consent_share": true,
+    "identity": "verified",
+    "already_paid": false
+   },
+   "result": {
+    "ok": true,
+    "checks": [
+     {
+      "name": "skill",
+      "ok": true,
+      "detail": "level 3 ≥ 3, shown by her own work"
+     },
+     {
+      "name": "need",
+      "ok": true,
+      "detail": "signals 2/2 (income_certificate, ration_card_bpl); verified income ₹100,000 ≤ ₹150,000 (phone agrees)"
+     },
+     {
+      "name": "consent",
+      "ok": true,
+      "detail": "her family agreed to share her proof with funders"
+     },
+     {
+      "name": "identity",
+      "ok": true,
+      "detail": "the person in her task video is her (verified)"
+     },
+     {
+      "name": "once",
+      "ok": true,
+      "detail": "not already paid for this milestone"
+     }
+    ],
+    "why": [
+     "skill: level 3 ≥ 3, shown by her own work ✓",
+     "need: signals 2/2 (income_certificate, ration_card_bpl); verified income ₹100,000 ≤ ₹150,000 (phone agrees) ✓",
+     "consent: her family agreed to share her proof with funders ✓",
+     "identity: the person in her task video is her (verified) ✓",
+     "once: not already paid for this milestone ✓",
+     "→ may be paid"
+    ],
+    "reasons": [
+     {
+      "key": "pc_r_skill_ok",
+      "params": {
+       "level": 3,
+       "needLevel": 3
+      }
+     },
+     {
+      "key": "pc_r_need_signals",
+      "params": {
+       "count": 2,
+       "min": 2
+      }
+     },
+     {
+      "key": "pc_r_sig_income_certificate"
+     },
+     {
+      "key": "pc_r_sig_ration_card_bpl"
+     },
+     {
+      "key": "pc_r_income_ok",
+      "params": {
+       "income": "100,000",
+       "cap": "150,000"
+      }
+     },
+     {
+      "key": "pc_r_phone_agrees",
+      "params": {
+       "phone": "108,000"
+      }
+     },
+     {
+      "key": "pc_r_consent_ok"
+     },
+     {
+      "key": "pc_r_identity_verified"
+     },
+     {
+      "key": "pc_r_once_ok"
+     }
+    ]
+   }
+  },
+  {
+   "input": {
+    "skill": {
+     "unit": "ss_x",
+     "level": 3,
+     "needLevel": 3,
+     "performance": true,
+     "overriddenUp": false
+    },
+    "income_inr": 100000,
+    "phone_income_inr": 125000,
+    "verified_docs": [
+     "income_certificate",
+     "ration_card_bpl"
+    ],
+    "consent_share": true,
+    "identity": "verified",
+    "already_paid": false
+   },
+   "result": {
+    "ok": true,
+    "checks": [
+     {
+      "name": "skill",
+      "ok": true,
+      "detail": "level 3 ≥ 3, shown by her own work"
+     },
+     {
+      "name": "need",
+      "ok": true,
+      "detail": "signals 2/2 (income_certificate, ration_card_bpl); verified income ₹100,000 ≤ ₹150,000 (phone ignored (>10% diff))"
+     },
+     {
+      "name": "consent",
+      "ok": true,
+      "detail": "her family agreed to share her proof with funders"
+     },
+     {
+      "name": "identity",
+      "ok": true,
+      "detail": "the person in her task video is her (verified)"
+     },
+     {
+      "name": "once",
+      "ok": true,
+      "detail": "not already paid for this milestone"
+     }
+    ],
+    "why": [
+     "skill: level 3 ≥ 3, shown by her own work ✓",
+     "need: signals 2/2 (income_certificate, ration_card_bpl); verified income ₹100,000 ≤ ₹150,000 (phone ignored (>10% diff)) ✓",
+     "consent: her family agreed to share her proof with funders ✓",
+     "identity: the person in her task video is her (verified) ✓",
+     "once: not already paid for this milestone ✓",
+     "→ may be paid"
+    ],
+    "reasons": [
+     {
+      "key": "pc_r_skill_ok",
+      "params": {
+       "level": 3,
+       "needLevel": 3
+      }
+     },
+     {
+      "key": "pc_r_need_signals",
+      "params": {
+       "count": 2,
+       "min": 2
+      }
+     },
+     {
+      "key": "pc_r_sig_income_certificate"
+     },
+     {
+      "key": "pc_r_sig_ration_card_bpl"
+     },
+     {
+      "key": "pc_r_income_ok",
+      "params": {
+       "income": "100,000",
+       "cap": "150,000"
+      }
+     },
+     {
+      "key": "pc_r_phone_mismatch",
+      "params": {
+       "phone": "125,000"
+      }
+     },
+     {
+      "key": "pc_r_consent_ok"
+     },
+     {
+      "key": "pc_r_identity_verified"
+     },
+     {
+      "key": "pc_r_once_ok"
+     }
+    ]
+   }
+  }
+ ],
  "trust_score": [
   {
    "counts": {},

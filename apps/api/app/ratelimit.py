@@ -14,9 +14,10 @@ from . import db
 
 
 def _client(request: Request) -> str:
-    # Behind Render's proxy the first X-Forwarded-For entry is the phone's address.
-    fwd = request.headers.get("x-forwarded-for", "")
-    return fwd.split(",")[0].strip() or (request.client.host if request.client else "unknown")
+    # Behind Render's proxy the LAST X-Forwarded-For entry is the client IP appended by the proxy.
+    # Using the first entry would let callers spoof X-Forwarded-For to bypass rate limits.
+    fwd = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",") if p.strip()]
+    return fwd[-1] if fwd else (request.client.host if request.client else "unknown")
 
 
 def limit(bucket: str, per_minute: int):
@@ -27,7 +28,12 @@ def limit(bucket: str, per_minute: int):
         allowed = max(1, int(per_minute * scale))
         key = f"{bucket}:{_client(request)}"
         with db.connect() as con:
-            con.execute("delete from rate_limit where key = %s and hit_at < now() - interval '60 seconds'", (key,))
+            con.execute("select pg_advisory_xact_lock(hashtext(%s))", (key,))
+            con.execute(
+                "delete from rate_limit where hit_at < now() - interval '5 minutes' "
+                "or (key = %s and hit_at < now() - interval '60 seconds')",
+                (key,),
+            )
             row = con.execute(
                 "select count(*) as n, min(hit_at) as oldest from rate_limit where key = %s",
                 (key,),

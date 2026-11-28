@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { evaluateAll, recommend, trustScore } from "../src/index.ts";
+import { evaluateAll, payCheck, recommend, trustScore } from "../src/index.ts";
 import { loadKb } from "./loadKb.ts";
 
 const kb = loadKb();
@@ -25,6 +25,12 @@ test("career matching with embeddings gives the same result as Python", () => {
 test("eligibility gives the same result as Python", () => {
   for (const { facts, result } of golden.eligibility) {
     assert.deepEqual(evaluateAll(kb, facts), result, JSON.stringify(facts));
+  }
+});
+
+test("payCheck gives the same result as Python", () => {
+  for (const { input, result } of golden.paycheck) {
+    assert.deepEqual(payCheck(input), result, JSON.stringify(input));
   }
 });
 
