@@ -9,7 +9,7 @@ Rules (also in packages/engine/src/registry.ts as rule.otp):
 - A code is 6 digits, lives 10 minutes, allows 5 tries, and works once. Only its hash is stored.
 - Asking for codes is rate limited per address, and a new code for the same login replaces the old ones.
 - The phone number or email is never stored in readable form: accounts are found by an HMAC of it.
-- Codes go to emails by SMTP and to mobile numbers by SMS (adapters/sms.py). If neither is set up, demo mode shows the
+- Codes go to emails by Brevo (HTTPS, adapters/brevo.py) or SMTP, and to mobile numbers by SMS (adapters/sms.py). If neither is set up, demo mode shows the
   code on screen; with OTP_DEMO=0 the request is refused instead.
 - A code is needed at every sign-up and sign-in, and again after SESSION_IDLE_DAYS (default 30) without reaching the
   server: the old token stops working (auth.py) and the phone shows the sign-in screen.
@@ -32,7 +32,7 @@ from pydantic import BaseModel, Field
 
 from .. import auth, db, settings
 from ..auth import Device
-from ..adapters import sms
+from ..adapters import brevo, sms
 from ..ratelimit import limit
 from ..schemas import new_ulid
 
@@ -77,6 +77,9 @@ def _code_hash(lh: str, code: str) -> str:
 
 
 def _send_email(to: str, code: str) -> bool:
+    # Brevo over HTTPS first when set up (works where SMTP ports are blocked), else SMTP.
+    if brevo.configured():
+        return brevo.send_code(to, code, OTP_MINUTES)
     if not (settings.SMTP_HOST and settings.SMTP_USER):
         return False
     msg = EmailMessage()

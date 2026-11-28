@@ -28,6 +28,7 @@ import migrate  # noqa: E402
 # sign-in codes are shown in the answer (demo mode), which the tests read.
 settings.SMTP_HOST = ""
 settings.MSG91_AUTH_KEY = ""
+settings.BREVO_API_KEY = ""
 settings.OTP_DEMO = True
 
 @pytest.fixture(scope="session")
