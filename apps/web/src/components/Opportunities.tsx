@@ -16,7 +16,7 @@ import { useT, type StringKey } from "../lib/i18n";
 import { kb } from "../lib/kb";
 import type { Analysis } from "../lib/profile";
 import { Icon } from "./Icon";
-import { Button, Pill } from "./ui";
+import { Button, Pill, Spinner } from "./ui";
 import { WhyButton } from "./WhyFlow";
 
 const KINDS: OpportunityKind[] = ["internship", "apprenticeship", "job", "mentorship", "training"];
@@ -186,7 +186,7 @@ function ApplySheet({ opp, student, r, onClose }: { opp: Opportunity; student: S
             <p className="mt-2 flex gap-2 text-xs text-muted"><Icon name="shield" className="size-4 shrink-0" />{t("applySharesNote")}</p>
             {error && <p className="mt-2 rounded-lg bg-bad-soft p-2 text-sm text-bad">{error}</p>}
             <WhyButton subject={`apply:${opp.id}`} title={pick(opp.title)} />
-            <Button className="mt-3 w-full" disabled={!check.ok || sending || !navigator.onLine} onClick={() => void submit()}>{sending ? "…" : t("applyNow")}</Button>
+            <Button className="mt-3 w-full" disabled={!check.ok || sending || !navigator.onLine} onClick={() => void submit()}>{sending ? <Spinner /> : t("applyNow")}</Button>
           </>
         )}
       </div>

@@ -22,6 +22,10 @@
   --color-bad: #b42318;
   --color-bad-soft: #fdecea;
   --color-line: #dbe3eb;
+  /* soft, layered shadows: cards float a little above the page instead of sitting flat on it */
+  --shadow-card: 0 1px 2px rgb(11 31 58 / 0.04), 0 4px 14px -6px rgb(11 31 58 / 0.10);
+  --shadow-lift: 0 2px 4px rgb(11 31 58 / 0.06), 0 10px 24px -10px rgb(11 31 58 / 0.22);
+  --shadow-button: 0 1px 2px rgb(6 27 61 / 0.18), 0 6px 14px -8px rgb(6 27 61 / 0.45);
   --font-sans: "Plus Jakarta Sans Variable", "Noto Sans Tamil Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
 }
@@ -33,7 +37,11 @@ body,
 }
 
 body {
-  background: var(--color-paper);
+  /* a faint cyan glow at the top of the page, fading into the usual cool grey */
+  background:
+    radial-gradient(120% 60% at 50% -10%, color-mix(in srgb, var(--color-accent) 9%, transparent), transparent 60%),
+    var(--color-paper);
+  background-attachment: fixed;
   color: var(--color-ink);
   font-family: var(--font-sans);
   font-feature-settings: "ss01", "cv11";
@@ -56,6 +64,15 @@ label:focus-within {
 
 input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); }
 
+/* text boxes light up in the brand cyan while typing, so it is clear which box is active */
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, select {
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus, textarea:focus, select:focus {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-accent) 18%, transparent);
+}
+
 /* A small uppercase label above a section, like the deck's "01 Discover" headings. */
 .eyebrow {
   font-size: 0.72rem;
@@ -71,6 +88,17 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
 }
 .pop { animation: pop 200ms cubic-bezier(0.2, 0.7, 0.3, 1); }
 
+/* each screen eases in, so moving between screens feels connected rather than abrupt */
+@keyframes screen-in {
+  from { transform: translateY(8px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.screen-in { animation: screen-in 260ms cubic-bezier(0.2, 0.7, 0.3, 1); }
+
+/* buttons and chips sink slightly when pressed, so a tap is felt */
+.press { transition: transform 120ms ease, box-shadow 160ms ease, background-color 160ms ease, border-color 160ms ease, filter 160ms ease; }
+.press:not(:disabled):active { transform: scale(0.98); }
+
 @keyframes pulse-ring {
   0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-bad) 55%, transparent); }
   100% { box-shadow: 0 0 0 10px transparent; }
@@ -78,7 +106,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
 .pulse-ring { animation: pulse-ring 1.4s ease-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .pop, .pulse-ring, .animate-bounce { animation: none; }
+  .pop, .pulse-ring, .animate-bounce, .screen-in { animation: none; }
+  .press:not(:disabled):active { transform: none; }
 }
 
 /* Decision X-ray: new entries slide in */

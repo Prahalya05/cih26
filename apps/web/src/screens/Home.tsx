@@ -20,6 +20,15 @@ export function nextStep(s: Student): Parameters<Go>[0] {
   return { name: "results", id: s.id };
 }
 
+/** How far a profile has come, for the dots on her picture: the same steps nextStep() walks through. */
+const STEPS = ["situation", "consent", "interests", "questions", "facts", "results"] as const;
+function stepsDone(s: Student): number {
+  const n = nextStep(s).name;
+  const at = n === "talk" || n === "cards" ? "interests" : n;
+  const i = STEPS.indexOf(at as (typeof STEPS)[number]);
+  return i < 0 ? STEPS.length : at === "results" ? STEPS.length : i;
+}
+
 export default function Home({ go }: { go: Go }) {
   const { t } = useT();
   const account = useAccount();
@@ -62,16 +71,21 @@ export default function Home({ go }: { go: Go }) {
           <button
             key={s.id}
             onClick={() => go(nextStep(s))}
-            className="group flex aspect-[4/5] flex-col items-center justify-center gap-2 rounded-2xl border border-line bg-surface p-2 transition hover:border-accent active:scale-[0.98]"
+            className="press group flex aspect-[4/5] flex-col items-center justify-center gap-2 rounded-2xl border border-line/70 bg-surface p-2 shadow-card hover:border-accent hover:shadow-lift"
+            aria-label={`${s.name}, ${t("profileProgress", { n: stepsDone(s), total: STEPS.length })}`}
           >
             <span className="flex size-16 items-center justify-center rounded-full bg-paper text-4xl transition group-hover:bg-brand-soft">{s.avatar}</span>
             <span className="w-full truncate text-center text-sm font-bold">{s.name}</span>
+            {/* one dot per step: filled ones are done */}
+            <span className="flex gap-1" aria-hidden>
+              {STEPS.map((_, i) => <span key={i} className={`h-1.5 w-2.5 rounded-full ${i < stepsDone(s) ? "bg-accent" : "bg-line"}`} />)}
+            </span>
           </button>
         ))}
         {!(account?.role === "student" && students.length >= (account.student_profiles_max ?? 3)) && (
           <button
             onClick={() => go({ name: "new" })}
-            className="flex aspect-[4/5] flex-col items-center justify-center gap-2 rounded-2xl border-[1.5px] border-dashed border-accent bg-brand-soft/60 p-2 text-accent-dark transition hover:bg-brand-soft active:scale-[0.98]"
+            className="press flex aspect-[4/5] flex-col items-center justify-center gap-2 rounded-2xl border-[1.5px] border-dashed border-accent bg-brand-soft/60 p-2 text-accent-dark hover:bg-brand-soft"
           >
             <span className="flex size-16 items-center justify-center rounded-full bg-surface"><Icon name="plus" className="size-7" strokeWidth={2.2} /></span>
             <span className="text-center text-sm font-bold">{t("newStudent")}</span>
@@ -79,10 +93,12 @@ export default function Home({ go }: { go: Go }) {
         )}
       </div>
 
+      {students.length === 0 && <p className="text-center text-sm text-muted">{t("noProfilesYet")}</p>}
+
       {/* Signed up without a school code: find an online class (or see the requests she already sent). */}
       {account?.role === "student" && !account.school_id && (
         <button onClick={() => go({ name: "findClass" })}
-          className="flex items-center gap-3 rounded-2xl bg-brand p-4 text-left text-white active:bg-brand-dark">
+          className="press flex items-center gap-3 rounded-2xl bg-brand p-4 text-left text-white shadow-button active:bg-brand-dark">
           <span className="flex size-10 items-center justify-center rounded-xl bg-white/10 text-accent"><Icon name="users" className="size-6" /></span>
           <span className="flex-1">
             <span className="block text-lg font-semibold">{t("findClass")}</span>

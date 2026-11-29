@@ -34,10 +34,10 @@ export function Screen({ children, title, onBack, right }: { children: ReactNode
   const online = useOnline();
   const { lang, setLang } = useContext(LangContext);
   return (
-    <div className="mx-auto flex min-h-dvh max-w-md flex-col bg-paper">
-      <header className="sticky top-0 z-20 flex h-[60px] items-center gap-2 border-b border-line bg-surface/90 px-3 backdrop-blur-md">
+    <div className="mx-auto flex min-h-dvh max-w-md flex-col">
+      <header className="sticky top-0 z-20 flex h-[60px] items-center gap-2 border-b border-line/70 bg-surface/85 px-3 shadow-[0_1px_8px_-4px_rgb(11_31_58/0.12)] backdrop-blur-md">
         {onBack ? (
-          <button onClick={onBack} className="flex size-10 items-center justify-center rounded-lg text-ink hover:bg-paper active:bg-line" aria-label={t("back")}>
+          <button onClick={onBack} className="press flex size-10 items-center justify-center rounded-xl text-ink hover:bg-paper active:bg-line" aria-label={t("back")}>
             <Icon name="back" className="size-[22px]" />
           </button>
         ) : (
@@ -49,10 +49,10 @@ export function Screen({ children, title, onBack, right }: { children: ReactNode
           <p className="flex-1 text-xl font-extrabold tracking-tight text-brand">DISHA<span className="text-accent">.</span></p>
         )}
         {right}
-        <div className="flex rounded-lg bg-paper p-0.5 text-xs font-bold" role="group" aria-label="Language">
+        <div className="flex rounded-xl border border-line/70 bg-paper p-0.5 text-xs font-bold" role="group" aria-label="Language">
           {(["ta", "hi", "en"] as const).map((l) => (
             <button key={l} onClick={() => setLang(l)} aria-pressed={lang === l}
-              className={`rounded-md px-2.5 py-1.5 ${lang === l ? "bg-surface text-brand shadow-[0_1px_2px_rgb(11_31_58/0.12)]" : "text-muted"}`}>
+              className={`press rounded-lg px-2.5 py-1.5 ${lang === l ? "bg-surface text-brand shadow-[0_1px_3px_rgb(11_31_58/0.16)]" : "text-muted hover:text-ink"}`}>
               {l === "ta" ? "த" : l === "hi" ? "हि" : "En"}
             </button>
           ))}
@@ -63,7 +63,7 @@ export function Screen({ children, title, onBack, right }: { children: ReactNode
           <Icon name="offline" className="size-4" /> {t("offline")}
         </div>
       )}
-      <main className="flex flex-1 flex-col gap-4 px-4 pt-5 pb-8">{children}</main>
+      <main className="screen-in flex flex-1 flex-col gap-4 px-4 pt-5 pb-8">{children}</main>
     </div>
   );
 }
@@ -72,14 +72,14 @@ export function Button({ children, onClick, kind = "primary", disabled, classNam
   children: ReactNode; onClick?: () => void; kind?: "primary" | "ghost" | "soft" | "accent"; disabled?: boolean; className?: string;
 }) {
   const styles = {
-    primary: "bg-brand text-white hover:bg-brand-dark active:bg-brand-dark",
-    accent: "bg-accent text-brand-dark hover:brightness-105 active:brightness-95",
-    soft: "bg-brand-soft text-brand hover:brightness-[0.98] active:brightness-95",
-    ghost: "border border-line bg-surface text-ink hover:border-faint active:bg-paper",
+    primary: "bg-brand text-white shadow-button hover:bg-brand-dark active:bg-brand-dark",
+    accent: "bg-accent text-brand-dark shadow-button hover:brightness-105 active:brightness-95",
+    soft: "bg-brand-soft text-brand hover:brightness-[0.97] active:brightness-95",
+    ghost: "border border-line bg-surface text-ink shadow-card hover:border-faint active:bg-paper",
   }[kind];
   return (
     <button onClick={onClick} disabled={disabled}
-      className={`inline-flex min-h-13 items-center justify-center gap-2 rounded-xl px-5 text-base font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${styles} ${className}`}>
+      className={`press inline-flex min-h-13 items-center justify-center gap-2 rounded-xl px-5 text-base font-bold disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none ${styles} ${className}`}>
       {children}
     </button>
   );
@@ -87,7 +87,7 @@ export function Button({ children, onClick, kind = "primary", disabled, classNam
 
 /** A white surface with a hairline border: the one container style used across screens. */
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <section className={`rounded-2xl border border-line bg-surface p-4 ${className}`}>{children}</section>;
+  return <section className={`rounded-2xl border border-line/70 bg-surface p-4 shadow-card ${className}`}>{children}</section>;
 }
 
 /** Section heading: optional number or small label above a bold title, like the deck's "01 Discover". */
@@ -125,7 +125,7 @@ export function SpeakButton({ text, audioKey, className = "" }: { text: string; 
           setFallbackShown(!ok);
         }}
         title={available ? undefined : t("voiceTextFallback")}
-        className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-accent-dark hover:border-accent active:bg-brand-soft ${className}`}
+        className={`press inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-accent-dark shadow-card hover:border-accent active:bg-brand-soft ${className}`}
         aria-label="Read aloud"
       >
         <Icon name="speaker" className="size-[18px]" />
@@ -139,11 +139,37 @@ export function Progress({ step, total }: { step: number; total: number }) {
   const pct = Math.min(100, Math.round((step / Math.max(1, total)) * 100));
   return (
     <div className="flex items-center gap-3" aria-label={`${step} / ${total}`}>
-      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-line">
-        <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${pct}%` }} />
+      <div className="h-2 flex-1 overflow-hidden rounded-full bg-line/80">
+        <div className="h-full rounded-full bg-linear-to-r from-accent to-accent-dark transition-[width] duration-500 ease-out" style={{ width: `${pct}%` }} />
       </div>
       <span className="font-mono text-xs font-semibold text-muted tabular-nums">{Math.min(step, total)}/{total}</span>
     </div>
+  );
+}
+
+/** A small turning circle for "please wait", used inside buttons instead of "…". */
+export function Spinner({ className = "size-5" }: { className?: string }) {
+  return <span role="status" aria-label="Loading" className={`inline-block animate-spin rounded-full border-2 border-current border-t-transparent opacity-80 ${className}`} />;
+}
+
+/** A small numbered step bar (1 Choose → 2 Check → 3 Result): shows where she is in a short flow. */
+export function Steps({ labels, current }: { labels: string[]; current: number }) {
+  return (
+    <ol className="flex items-center gap-1.5" aria-label={`${current + 1} / ${labels.length}`}>
+      {labels.map((l, i) => {
+        const done = i < current, now = i === current;
+        return (
+          <li key={l} className="flex flex-1 items-center gap-1.5">
+            <span className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-extrabold transition-colors duration-300 ${
+              done ? "bg-good text-white" : now ? "bg-brand text-white shadow-button" : "bg-line text-muted"}`}>
+              {done ? <Icon name="check" className="size-3.5" strokeWidth={3} /> : i + 1}
+            </span>
+            <span className={`truncate text-xs font-bold ${now ? "text-ink" : "text-muted"}`}>{l}</span>
+            {i < labels.length - 1 && <span className={`h-0.5 min-w-3 flex-1 rounded-full ${done ? "bg-good" : "bg-line"}`} />}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -152,8 +178,8 @@ export function Chip({ selected, onClick, children }: { selected: boolean; onCli
     <button
       onClick={onClick}
       aria-pressed={selected}
-      className={`flex min-h-13 items-center gap-2 rounded-xl border px-3 py-2 text-left text-base font-medium transition ${
-        selected ? "border-brand bg-brand text-white" : "border-line bg-surface hover:border-faint"
+      className={`press flex min-h-13 items-center gap-2 rounded-xl border px-3 py-2 text-left text-base font-medium ${
+        selected ? "border-brand bg-brand text-white shadow-button" : "border-line bg-surface shadow-card hover:border-accent/60"
       }`}
     >
       {children}
@@ -169,7 +195,7 @@ export function Pill({ children, tone = "neutral" }: { children: ReactNode; tone
     brand: "bg-brand-soft text-accent-dark",
     bad: "bg-bad-soft text-bad",
   }[tone];
-  return <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-bold ${styles}`}>{children}</span>;
+  return <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${styles}`}>{children}</span>;
 }
 
 /** The Disha logo. Holding it for a second turns the decision X-ray on or off (for demos). */

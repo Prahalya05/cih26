@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import type { Go } from "../App";
 import { Icon } from "../components/Icon";
-import { Button, Card, Pill, Screen } from "../components/ui";
+import { Button, Card, Pill, Screen, Spinner } from "../components/ui";
 import { isError, saveAccount, useAccount } from "../lib/auth";
 import { TeacherAreaTabs } from "../components/TeacherAreaTabs";
 import {
@@ -164,7 +164,7 @@ function CheckCard({ check, onSent }: { check: CheckState; onSent: (c: CheckStat
       </Field>
       <Field label={t("proofNote")}><input value={note} onChange={(e) => setNote(e.target.value.slice(0, 300))} placeholder={t("proofNotePlaceholder")} className={INPUT} /></Field>
       <p className="text-xs text-muted">{t("proofPrivacy")}</p>
-      <Button disabled={!file || busy} onClick={() => void send()}><Icon name="send" className="size-5" />{busy ? "…" : t("sendForCheck")}</Button>
+      <Button disabled={!file || busy} onClick={() => void send()}><Icon name="send" className="size-5" />{busy ? <Spinner /> : t("sendForCheck")}</Button>
       {error && <p role="alert" className="rounded-xl bg-bad-soft p-3 text-sm font-semibold text-bad">{error}</p>}
     </Card>
   );

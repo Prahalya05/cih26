@@ -6,7 +6,7 @@ import { identityCheck, type IdentityInput } from "@disha/engine";
 import { checkIdentity, enrolFace, fetchIdentityChallenge, hasEnrolledFace, openFrontCamera, randomFingers, type SignedChallenge } from "../lib/identity";
 import { useT } from "../lib/i18n";
 import { Icon } from "./Icon";
-import { Button, Pill } from "./ui";
+import { Button, Pill, Spinner } from "./ui";
 
 export function IdentityGate({ studentId, onDone, witnessMode = false }: { studentId: string; onDone: (x: IdentityInput | null) => void; witnessMode?: boolean }) {
   const { t } = useT();
@@ -78,7 +78,7 @@ export function IdentityGate({ studentId, onDone, witnessMode = false }: { stude
             <span>{t("idProofSeenCheck")}</span>
           </label>
           <Button disabled={!!busy || !idProofSeen} onClick={() => void enrol()}>
-            {busy === "enrol" ? "…" : t("approveEnrolment")}
+            {busy === "enrol" ? <Spinner /> : t("approveEnrolment")}
           </Button>
         </>
       )}
@@ -88,7 +88,7 @@ export function IdentityGate({ studentId, onDone, witnessMode = false }: { stude
           <Button kind="soft" onClick={() => finish(null)}>{t("done")}</Button>
         </>
       )}
-      {!witnessMode && enrolled === false && <Button disabled={!!busy} onClick={() => void enrol()}>{busy === "enrol" ? "…" : t("saveMyFace")}</Button>}
+      {!witnessMode && enrolled === false && <Button disabled={!!busy} onClick={() => void enrol()}>{busy === "enrol" ? <Spinner /> : t("saveMyFace")}</Button>}
       {!witnessMode && enrolled && !result && (
         <>
           <p className="text-lg font-bold">{t("showFingers", { n: asked })} <span className="text-3xl" aria-hidden>{["☝️", "✌️", "🤟", "🖖"][asked - 1]}</span></p>
