@@ -8,21 +8,29 @@ import { db } from "../lib/db";
 import { recordEvent } from "../lib/events";
 import { useT } from "../lib/i18n";
 import { kb } from "../lib/kb";
-import { isOnline, syncEvents } from "../lib/sync";
+import { isOnline, syncNow } from "../lib/sync";
 import { apiFetch } from "../lib/api";
 import { Icon } from "../components/Icon";
 
 
-async function makeLink(orderId: string): Promise<string | null> {
-  if (!isOnline()) return null;
-  await syncEvents();
+async function makeLink(orderId: string): Promise<{ url: string } | { error: string }> {
+  if (!isOnline()) return { error: "No internet connection" };
+  await syncNow();
   try {
     const res = await apiFetch(`/v2/orders/${orderId}/link`, { method: "POST" });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      let msg = `Error ${res.status}`;
+      try {
+        const d = (await res.json()).detail;
+        if (typeof d === "string") msg = d;
+        else if (d?.message) msg = d.message;
+      } catch { /* ignore */ }
+      return { error: msg };
+    }
     const { token } = (await res.json()) as { token: string };
-    return `${location.origin}/#confirm=${encodeURIComponent(token)}`;
+    return { url: `${location.origin}/#confirm=${encodeURIComponent(token)}` };
   } catch {
-    return null;
+    return { error: "Could not reach server" };
   }
 }
 
@@ -32,7 +40,9 @@ export default function Order({ go, id }: { go: Go; id: string }) {
   const [skill, setSkill] = useState<string | null>(null);
   const [what, setWhat] = useState("");
   const [amount, setAmount] = useState("");
-  const [links, setLinks] = useState<Record<string, string | null>>({});
+  const [links, setLinks] = useState<Record<string, string>>({});
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState("");
   const back = () => go({ name: "results", id, tab: "strengths" });
 
   const claimed = [...new Set(events.filter((e) => e.kind === "self_report" && e.skill_id).map((e) => e.skill_id!))];
@@ -40,12 +50,21 @@ export default function Order({ go, id }: { go: Go; id: string }) {
   const orders = events.filter((e) => e.kind === "order").sort((a, b) => (a.id < b.id ? 1 : -1));
   const confirmed = new Set(events.filter((e) => e.kind === "rating" && e.refers_to && e.payload.unverified !== true).map((e) => e.refers_to));
 
+  const requestLink = async (orderId: string) => {
+    setBusyId(orderId);
+    setError("");
+    const out = await makeLink(orderId);
+    setBusyId(null);
+    if ("error" in out) setError(out.error);
+    else setLinks((prev) => ({ ...prev, [orderId]: out.url }));
+  };
+
   const save = async () => {
     if (!skill) return;
     const ev = await recordEvent({ student_id: id, kind: "order", skill_id: skill,
       payload: { amount_inr: Number(amount) || 0, what: what.trim() } });
     setSkill(null); setWhat(""); setAmount("");
-    if (ev) setLinks({ ...links, [ev.id]: await makeLink(ev.id) });
+    if (ev) await requestLink(ev.id);
   };
 
   const share = async (url: string) => {
@@ -84,12 +103,13 @@ export default function Order({ go, id }: { go: Go; id: string }) {
             {o.payload.what ? <p className="text-muted">{String(o.payload.what)}</p> : null}
             {!confirmed.has(o.id) && (url
               ? <Button kind="soft" onClick={() => void share(url)}><Icon name="share" className="size-5" />{t("sendToBuyer")}</Button>
-              : <Button kind="ghost" className="text-base" onClick={async () => setLinks({ ...links, [o.id]: await makeLink(o.id) })}>
-                  <Icon name="link" className="size-5" />{isOnline() ? t("makeLink") : t("linkWhenOnline")}
+              : <Button kind="ghost" className="text-base" disabled={busyId === o.id} onClick={() => void requestLink(o.id)}>
+                  <Icon name="link" className="size-5" />{busyId === o.id ? "…" : isOnline() ? t("makeLink") : t("linkWhenOnline")}
                 </Button>)}
           </article>
         );
       })}
+      {error && <p role="alert" className="rounded-xl bg-bad-soft p-3 text-sm font-semibold text-bad">{error}</p>}
     </Screen>
   );
 }
