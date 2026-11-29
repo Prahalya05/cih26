@@ -20,6 +20,7 @@ COPY apps/api/requirements.txt apps/api/requirements.txt
 RUN pip install --no-cache-dir -r apps/api/requirements.txt
 COPY apps/api apps/api
 COPY packages/kb packages/kb
+COPY packages/zk/src/poseidon_constants.json packages/zk/src/poseidon_constants.json
 COPY scripts scripts
 # Proof Pays contract addresses (pick one with CHAIN_ID or CHAIN_DEPLOYMENT)
 # Runtime secrets injected by host (never baked into image): PII_KEY, RELAYER_PRIVATE_KEY, ZK_ISSUER_KEY
