@@ -36,7 +36,8 @@ const ROLE = "device_role";
 const LAST_ACCOUNT = "last_account_id";
 const EVENT = "disha:session";
 
-export interface OtpSent { sent_to: string; kind: "phone" | "email"; new_account: boolean; delivery: "email" | "sms" | "demo"; minutes: number; demo_code?: string }
+import { shouldClearLocalData, type OtpSent } from "./signin";
+export { roleMismatchFromOtp, shouldClearLocalData, type OtpSent } from "./signin";
 
 /** Wipes all user-scoped records from IndexedDB and localStorage so accounts never leak data on shared phones. */
 export async function clearLocalUserData(): Promise<void> {
@@ -55,6 +56,9 @@ export async function clearLocalUserData(): Promise<void> {
       const k = localStorage.key(i);
       if (k && (k.startsWith("disha.docs.") || k.startsWith("disha.story."))) localStorage.removeItem(k);
     }
+  } catch { /* ignore */ }
+  try {
+    sessionStorage.removeItem("disha.route");
   } catch { /* ignore */ }
   clearPostings();
 }
@@ -88,7 +92,7 @@ export async function requestOtp(login: string): Promise<OtpSent | { error: stri
 
 export interface NewAccount { role: AccountRole; mode?: "school" | "online"; name: string; org?: string; join_code?: string; privacy_ok: boolean }
 
-export async function verifyOtp(login: string, code: string, extra?: NewAccount): Promise<Account | { error: string }> {
+export async function verifyOtp(login: string, code: string, extra?: NewAccount | { role: AccountRole }): Promise<Account | { error: string }> {
   try {
     const res = await fetch(`${API}/v2/auth/verify`, {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -97,7 +101,7 @@ export async function verifyOtp(login: string, code: string, extra?: NewAccount)
     if (!res.ok) return { error: await errorOf(res) };
     const out = (await res.json()) as { token: string; account: Account };
     const prevId = (await db.meta.get(LAST_ACCOUNT))?.value as string | undefined;
-    if (prevId && prevId !== out.account.id) await clearLocalUserData();
+    if (shouldClearLocalData(prevId, out.account)) await clearLocalUserData();
     await db.meta.put({ key: TOKEN, value: out.token });
     await db.meta.put({ key: ROLE, value: out.account.role });
     await db.meta.put({ key: SESSION, value: out.account });

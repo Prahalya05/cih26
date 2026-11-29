@@ -1,5 +1,7 @@
-import { lazy, Suspense, useEffect, useState } from "react";
-import { LangContext, type LangCode } from "./lib/i18n";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { homeFor, resolveRouteForAccount } from "./lib/routing";
+import { LangContext, useT, type LangCode } from "./lib/i18n";
+import { applySwUpdate, useSwUpdate } from "./lib/pwa";
 import { stopSpeaking } from "./lib/speech";
 import { db } from "./lib/db";
 import { syncNow } from "./lib/sync";
@@ -49,6 +51,7 @@ const Docs = lazy(() => import("./screens/Docs"));
 // Teacher courses, profiles and "who does what".
 const Courses = lazy(() => import("./screens/Courses"));
 const VoiceSettings = lazy(() => import("./screens/VoiceSettings"));
+const DeviceCheck = lazy(() => import("./screens/DeviceCheck"));
 const CourseScreen = lazy(() => import("./screens/Course"));
 const CourseBuilder = lazy(() => import("./screens/CourseBuilder"));
 const TeacherCourses = lazy(() => import("./screens/TeacherCourses"));
@@ -61,6 +64,7 @@ const Roles = lazy(() => import("./screens/Roles"));
 // Online classrooms: teachers make them, students ask to join.
 const FindClass = lazy(() => import("./screens/FindClass"));
 const Classrooms = lazy(() => import("./screens/Classrooms"));
+const AdminPartners = lazy(() => import("./screens/AdminPartners"));
 const ReviewTeachers = lazy(() => import("./screens/ReviewTeachers"));
 
 export type Route =
@@ -89,6 +93,7 @@ export type Route =
   | { name: "aimQuiz"; id: string; subject: string; mode: "check" | "practice"; track?: string }
   | { name: "account" }
   | { name: "voiceSettings" }
+  | { name: "deviceCheck" }
   | { name: "jobs" }
   | { name: "resume"; id: string }
   | { name: "docs"; id: string }
@@ -122,8 +127,33 @@ function savedRoute(): Route | null {
 
 export default function App() {
   // ?funder opens the funder dashboard directly (for a second screen in the demo).
-    const [route, setRoute] = useState<Route>(() => (new URLSearchParams(location.search).has("funder") ? { name: "funder" } : savedRoute() ?? { name: "home" }));
-  useEffect(() => { try { sessionStorage.setItem(ROUTE_KEY, JSON.stringify(route)); } catch { /* private mode */ } }, [route]);
+  const [route, setRoute] = useState<Route>(() => (new URLSearchParams(location.search).has("funder") ? { name: "funder" } : savedRoute() ?? { name: "home" }));
+  useEffect(() => {
+    try { sessionStorage.setItem(ROUTE_KEY, JSON.stringify(route)); } catch { /* private mode */ }
+  }, [route]);
+  const account = useAccount();
+  const accountRef = useRef(account);
+  accountRef.current = account;
+  const prevIdentity = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    try {
+      if (!history.state?.route) history.replaceState({ route }, "");
+    } catch { /* ignore */ }
+    const onPop = (e: PopStateEvent) => {
+      const r = e.state?.route as Route | undefined;
+      if (r && typeof r.name === "string") {
+        stopSpeaking();
+        const safe = resolveRouteForAccount(r, accountRef.current);
+        if (safe.name !== r.name) {
+          try { history.replaceState({ route: safe }, ""); } catch { /* ignore */ }
+        }
+        setRoute(safe);
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // A saved screen for a student who is no longer on this phone (removed, signed out) goes home instead of a blank page.
   useEffect(() => {
     const id = (route as { id?: string }).id;
@@ -136,6 +166,7 @@ export default function App() {
     new URLSearchParams(location.hash.replace(/^#/, "")).get("public"));
   // A Disha reviewer opening ?review checks online teachers' proofs (needs the admin token, not a sign-in).
   const [reviewing, setReviewing] = useState(() => new URLSearchParams(location.search).has("review"));
+  const [adminMode, setAdminMode] = useState(() => location.pathname.replace(/\/+$/, "") === "/admin");
   const [lang, setLangState] = useState<LangCode>(() => (read("disha.lang") as LangCode) || "ta");
   // Decision X-ray: ?xray=1 (or holding the logo) shows every decision as RULE / AI live, for demos.
   const [xray, setXray] = useState(xrayInitiallyOn);
@@ -151,24 +182,32 @@ export default function App() {
     document.documentElement.lang = l;
   };
 
-  const account = useAccount();
-  // After sign-in (or on opening the app), each role starts on its own home; signing out resets route.
+  // Clear saved route and history state whenever account id or role changes, and on sign-out.
+  // Also redirect non-students away from any student-only route (e.g. from sessionStorage or back button).
   useEffect(() => {
-    if (account === null) {
-      setRoute((r) => (r.name === "how" ? r : { name: "home" }));
+    if (account === undefined) return;
+    const identity = account === null ? "signed_out" : `${account.id}:${account.role}:${account.school_kind ?? ""}`;
+    if (prevIdentity.current !== undefined && prevIdentity.current !== identity) {
+      try { sessionStorage.removeItem(ROUTE_KEY); } catch { /* private mode */ }
+      const next = account === null ? (route.name === "how" ? route : { name: "home" as const }) : homeFor(account);
+      try { history.replaceState({ route: next }, ""); } catch { /* ignore */ }
+      setRoute(next);
+      prevIdentity.current = identity;
       return;
     }
-    if (!account) return;
-    setRoute((r) => (r.name !== "home" ? r
-      : account.role === "teacher" ? (account.school_kind === "school" ? { name: "teacher" } : { name: "classrooms" })
-      : account.role === "funder" ? { name: "funder" }
-      : account.role === "employer" ? { name: "jobs" }
-      : r));
-  }, [account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    prevIdentity.current = identity;
+    const safe = resolveRouteForAccount(route, account);
+    if (safe.name !== route.name) {
+      try { history.replaceState({ route: safe }, ""); } catch { /* ignore */ }
+      setRoute(safe);
+    }
+  }, [account?.id, account?.role, account?.school_kind, route.name]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const go: Go = (r) => {
     stopSpeaking();
-    setRoute(r);
+    const safe = resolveRouteForAccount(r, accountRef.current);
+    try { history.pushState({ route: safe }, ""); } catch { /* ignore */ }
+    setRoute(safe);
     window.scrollTo(0, 0);
   };
 
@@ -188,7 +227,7 @@ export default function App() {
     window.addEventListener("online", onOnline);
     const timer = window.setInterval(() => navigator.onLine && run(), 30_000);
     return () => { window.removeEventListener("online", onOnline); window.clearInterval(timer); };
-  }, [account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [account?.id, account?.role, account?.school_kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (reviewing) {
     return (
@@ -200,69 +239,100 @@ export default function App() {
     );
   }
 
+  if (adminMode) {
+    return (
+      <LangContext.Provider value={{ lang, setLang }}>
+        <Suspense fallback={<p className="p-6 text-center text-muted">…</p>}>
+          <AdminPartners onClose={() => { history.replaceState(null, "", "/"); setAdminMode(false); }} />
+        </Suspense>
+      </LangContext.Provider>
+    );
+  }
+
   // Signed out: only the sign-in screen, the buyer's confirmation link and "How Disha decides" are open.
   const signedOut = account === null && !confirmToken;
   if (account === undefined && !confirmToken) return null;
+function UpdateBanner() {
+  const ready = useSwUpdate();
+  const { t } = useT();
+  if (!ready) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => void applySwUpdate()}
+      className="sticky top-0 z-50 flex w-full items-center justify-center gap-2 bg-brand px-4 py-2 text-xs font-bold text-white shadow"
+    >
+      {t("newVersionRefresh")}
+    </button>
+  );
+}
+
   if (signedOut && route.name !== "how") {
     return (
       <LangContext.Provider value={{ lang, setLang }}>
+        <UpdateBanner />
         <SignIn onExplore={() => go({ name: "how" })} />
       </LangContext.Provider>
     );
   }
 
+  const isStudent = !account || account.role === "student";
+  const effectiveRoute = resolveRouteForAccount(route, account);
+
   return (
     <LangContext.Provider value={{ lang, setLang }}>
+      <UpdateBanner />
       <div className={`${xray ? "lg:pr-[440px]" : ""} ${account && !confirmToken && !publicSlug ? "pb-20" : ""}`}>
       {confirmToken && <ConfirmJob token={confirmToken} onClose={() => { history.replaceState(null, "", "/"); setConfirmToken(null); }} />}
       {!confirmToken && publicSlug && <PublicProfile slug={publicSlug} onClose={() => { history.replaceState(null, "", "/"); setPublicSlug(null); }} />}
-      {!confirmToken && !publicSlug && route.name === "home" && <Home go={go} />}
-      {route.name === "new" && <NewStudent go={go} />}
-      {route.name === "situation" && <Situation go={go} id={route.id} />}
-      {route.name === "talk" && <Talk go={go} id={route.id} />}
-      {route.name === "consent" && <Consent go={go} id={route.id} />}
-      {route.name === "cards" && <Cards go={go} id={route.id} />}
-      {route.name === "questions" && <Questions go={go} id={route.id} />}
-      {route.name === "facts" && <FactsScreen go={go} id={route.id} />}
-      {route.name === "results" && <Results go={go} id={route.id} tab={route.tab ?? "strengths"} />}
-      {route.name === "career" && <CareerDetail go={go} id={route.id} occ={route.occ} />}
-      {route.name === "teacher" && <Teacher go={go} />}
-      {route.name === "assess" && <Assess go={go} id={route.id} subskill={route.subskill} />}
-      {route.name === "game" && <Game go={go} id={route.id} domain={route.domain} />}
+      {!confirmToken && !publicSlug && effectiveRoute.name === "home" && isStudent && <Home go={go} />}
+      {isStudent && effectiveRoute.name === "new" && <NewStudent go={go} />}
+      {isStudent && effectiveRoute.name === "situation" && <Situation go={go} id={effectiveRoute.id} />}
+      {isStudent && effectiveRoute.name === "talk" && <Talk go={go} id={effectiveRoute.id} />}
+      {isStudent && effectiveRoute.name === "consent" && <Consent go={go} id={effectiveRoute.id} />}
+      {isStudent && effectiveRoute.name === "cards" && <Cards go={go} id={effectiveRoute.id} />}
+      {isStudent && effectiveRoute.name === "questions" && <Questions go={go} id={effectiveRoute.id} />}
+      {isStudent && effectiveRoute.name === "facts" && <FactsScreen go={go} id={effectiveRoute.id} />}
+      {isStudent && effectiveRoute.name === "results" && <Results go={go} id={effectiveRoute.id} tab={effectiveRoute.tab ?? "strengths"} />}
+      {isStudent && effectiveRoute.name === "career" && <CareerDetail go={go} id={effectiveRoute.id} occ={effectiveRoute.occ} />}
+      {effectiveRoute.name === "teacher" && <Teacher go={go} />}
+      {isStudent && effectiveRoute.name === "assess" && <Assess go={go} id={effectiveRoute.id} subskill={effectiveRoute.subskill} />}
+      {isStudent && effectiveRoute.name === "game" && <Game go={go} id={effectiveRoute.id} domain={effectiveRoute.domain} />}
       <Suspense fallback={<p className="p-6 text-center text-muted">…</p>}>
-        {route.name === "sample" && <WorkSample go={go} id={route.id} rubric={route.rubric} />}
-        {route.name === "proof" && <Proof go={go} id={route.id} />}
-        {route.name === "funder" && <Funder go={go} />}
-        {route.name === "aimTrack" && <AimTrack go={go} id={route.id} track={route.track} />}
-        {route.name === "how" && <HowItDecides go={go} back={route.from ? () => go(route.from!) : signedOut ? () => go({ name: "home" }) : undefined} />}
-        {route.name === "account" && <Account go={go} />}
-        {route.name === "voiceSettings" && <VoiceSettings go={go} />}
-        {route.name === "jobs" && <Jobs go={go} />}
-        {route.name === "resume" && <Resume go={go} id={route.id} />}
-        {route.name === "docs" && <Docs go={go} id={route.id} />}
-        {route.name === "courses" && <Courses go={go} />}
-        {route.name === "course" && <CourseScreen key={route.courseId} go={go} courseId={route.courseId} />}
-        {route.name === "courseBuilder" && <CourseBuilder key={route.courseId ?? "new"} go={go} courseId={route.courseId} />}
-        {route.name === "teacherCourses" && <TeacherCourses go={go} />}
-        {route.name === "teacherProfile" && <TeacherProfile key={route.teacherId ?? "me"} go={go} teacherId={route.teacherId} />}
-        {route.name === "findTeacher" && <FindTeacher go={go} />}
-        {route.name === "studentProfile" && <StudentProfile go={go} id={route.id} />}
-        {route.name === "schoolProfiles" && <SchoolProfiles go={go} />}
-        {route.name === "browseProfiles" && <BrowseProfiles go={go} />}
-        {route.name === "roles" && <Roles go={go} />}
-        {route.name === "findClass" && <FindClass go={go} />}
-        {route.name === "classrooms" && <Classrooms go={go} />}
-        {route.name === "graph" && <GraphScreen go={go} id={route.id} back={route.from ? () => go(route.from!) : undefined} />}
-        {route.name === "aimQuiz" && <AimQuiz key={`${route.subject}|${route.mode}`} go={go} id={route.id} subject={route.subject} mode={route.mode} track={route.track} />}
+        {isStudent && effectiveRoute.name === "sample" && <WorkSample go={go} id={effectiveRoute.id} rubric={effectiveRoute.rubric} />}
+        {isStudent && effectiveRoute.name === "proof" && <Proof go={go} id={effectiveRoute.id} />}
+        {effectiveRoute.name === "funder" && <Funder go={go} />}
+        {isStudent && effectiveRoute.name === "aimTrack" && <AimTrack go={go} id={effectiveRoute.id} track={effectiveRoute.track} />}
+        {effectiveRoute.name === "how" && <HowItDecides go={go} back={effectiveRoute.from ? () => go(effectiveRoute.from!) : signedOut ? () => go({ name: "home" }) : undefined} />}
+        {effectiveRoute.name === "account" && <Account go={go} />}
+        {effectiveRoute.name === "voiceSettings" && <VoiceSettings go={go} />}
+        {effectiveRoute.name === "deviceCheck" && <DeviceCheck go={go} />}
+        {effectiveRoute.name === "jobs" && <Jobs go={go} />}
+        {effectiveRoute.name === "resume" && <Resume go={go} id={effectiveRoute.id} />}
+        {effectiveRoute.name === "docs" && <Docs go={go} id={effectiveRoute.id} />}
+        {effectiveRoute.name === "courses" && <Courses go={go} />}
+        {effectiveRoute.name === "course" && <CourseScreen key={effectiveRoute.courseId} go={go} courseId={effectiveRoute.courseId} />}
+        {effectiveRoute.name === "courseBuilder" && <CourseBuilder key={effectiveRoute.courseId ?? "new"} go={go} courseId={effectiveRoute.courseId} />}
+        {effectiveRoute.name === "teacherCourses" && <TeacherCourses go={go} />}
+        {effectiveRoute.name === "teacherProfile" && <TeacherProfile key={effectiveRoute.teacherId ?? "me"} go={go} teacherId={effectiveRoute.teacherId} />}
+        {effectiveRoute.name === "findTeacher" && <FindTeacher go={go} />}
+        {effectiveRoute.name === "studentProfile" && <StudentProfile go={go} id={effectiveRoute.id} />}
+        {effectiveRoute.name === "schoolProfiles" && <SchoolProfiles go={go} />}
+        {effectiveRoute.name === "browseProfiles" && <BrowseProfiles go={go} />}
+        {effectiveRoute.name === "roles" && <Roles go={go} />}
+        {isStudent && effectiveRoute.name === "findClass" && <FindClass go={go} />}
+        {effectiveRoute.name === "classrooms" && <Classrooms go={go} />}
+        {effectiveRoute.name === "graph" && <GraphScreen go={go} id={effectiveRoute.id} back={effectiveRoute.from ? () => go(effectiveRoute.from!) : undefined} />}
+        {isStudent && effectiveRoute.name === "aimQuiz" && <AimQuiz key={`${effectiveRoute.subject}|${effectiveRoute.mode}`} go={go} id={effectiveRoute.id} subject={effectiveRoute.subject} mode={effectiveRoute.mode} track={effectiveRoute.track} />}
       </Suspense>
-      {route.name === "order" && <Order go={go} id={route.id} />}
-      {route.name === "rate" && <Rate go={go} id={route.id} mode={route.mode} />}
-      {route.name === "privacy" && <Privacy go={go} id={route.id} />}
+      {isStudent && effectiveRoute.name === "order" && <Order go={go} id={effectiveRoute.id} />}
+      {effectiveRoute.name === "rate" && <Rate go={go} id={effectiveRoute.id} mode={effectiveRoute.mode} />}
+      {effectiveRoute.name === "privacy" && <Privacy go={go} id={effectiveRoute.id} />}
       </div>
-      {account && !confirmToken && !publicSlug && <BottomNav account={account} route={route} go={go} xray={xray} />}
+      {account && !confirmToken && !publicSlug && <BottomNav account={account} route={effectiveRoute} go={go} xray={xray} />}
       {xray && (
         <Suspense fallback={null}>
-          <XRay onClose={() => { setXray(false); setXrayOn(false); }} onHow={() => go({ name: "how", from: route })} />
+          <XRay onClose={() => { setXray(false); setXrayOn(false); }} onHow={() => go({ name: "how", from: effectiveRoute })} />
         </Suspense>
       )}
     </LangContext.Provider>

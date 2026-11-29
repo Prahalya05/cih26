@@ -362,3 +362,40 @@ def test_brevo_failure_falls_back_to_demo(api, monkeypatch):
     monkeypatch.setattr(brevo.httpx, "post", down)
     out = api.post("/v2/auth/otp", json={"login": "meena@example.org"}).json()
     assert out["delivery"] == "demo" and len(out["demo_code"]) == 6  # OTP_DEMO is on in tests
+
+
+def test_role_mismatch_rejected_across_all_roles(api):
+    """One login = one role: request-code exposes known_role and verify returns 409 on any mismatch."""
+    roles = ("student", "teacher", "funder", "employer")
+    logins = {
+        "student": ("9811111101", {"join_code": "CLS-1"}),
+        "teacher": ("9811111102", {"join_code": "TCH-SECRET"}),
+        "funder": ("funder-mm@example.org", {"org": "Hope Fund"}),
+        "employer": ("employer-mm@example.org", {"org": "Textiles Co"}),
+    }
+    for stored_role, (login, extra) in logins.items():
+        first_otp = api.post("/v2/auth/otp", json={"login": login}).json()
+        assert first_otp["new_account"] is True
+        assert "known_role" not in first_otp
+        created = api.post("/v2/auth/verify", json={
+            "login": login, "code": first_otp["demo_code"], "device_id": f"ph_{stored_role}",
+            "role": stored_role, "name": f"User {stored_role}", "privacy_ok": True, **extra,
+        })
+        assert created.status_code == 200, created.text
+        assert created.json()["account"]["role"] == stored_role
+
+        for picked_role in roles:
+            otp = api.post("/v2/auth/otp", json={"login": login}).json()
+            assert otp["new_account"] is False
+            assert otp["known_role"] == stored_role
+            res = api.post("/v2/auth/verify", json={
+                "login": login, "code": otp["demo_code"], "device_id": f"ph_try_{picked_role}",
+                "role": picked_role,
+            })
+            if picked_role == stored_role:
+                assert res.status_code == 200, res.text
+                assert res.json()["account"]["role"] == stored_role
+            else:
+                assert res.status_code == 409, f"{stored_role}->{picked_role}: {res.text}"
+                assert "already registered as" in res.json()["detail"]
+                assert "token" not in res.json()

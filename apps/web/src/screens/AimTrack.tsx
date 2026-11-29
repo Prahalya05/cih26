@@ -14,6 +14,7 @@ import { factsOf } from "../lib/profile";
 import { SECTOR, SCHEME_TYPE } from "../lib/labels";
 import { rankDoors, shortNode, stageLabel } from "./AimHigh";
 import { riasecFromCards } from "../data/cards";
+import { missingFactLabels } from "../data/facts";
 
 const HOURS = [4, 8, 12, 16];
 const FIRST_WEEKS = 6;
@@ -107,7 +108,7 @@ export default function AimTrack({ go, id, track }: { go: Go; id: string; track:
       )}
 
       <Exams d={d} />
-      <Help trackId={tr.id} quota={tr.quota_7_5} govtSchool={student.factAnswers.school_6_to_12 === "govt"} facts={factsOf(student)} />
+      <Help trackId={tr.id} quota={tr.quota_7_5} govtSchool={student.factAnswers.school_6_to_12 === "govt"} facts={factsOf(student)} onAnswer={() => go({ name: "results", id, tab: "schemes" })} />
 
       <p className="text-sm text-muted">
         {t("source")}: <a className="underline" href={tr.source_url} target="_blank" rel="noreferrer">{new URL(tr.source_url).hostname}</a>
@@ -228,7 +229,7 @@ function Exams({ d }: { d: Door }) {
   );
 }
 
-function Help({ trackId, quota, govtSchool, facts }: { trackId: string; quota: boolean; govtSchool: boolean; facts: ReturnType<typeof factsOf> }) {
+function Help({ trackId, quota, govtSchool, facts, onAnswer }: { trackId: string; quota: boolean; govtSchool: boolean; facts: ReturnType<typeof factsOf>; onAnswer: () => void }) {
   const { t, pick } = useT();
   const tr = pw.tracks.find((x) => x.id === trackId)!;
   // The same scheme rules as the Money tab, run on her facts, limited to schemes that fit this track.
@@ -247,15 +248,30 @@ function Help({ trackId, quota, govtSchool, facts }: { trackId: string; quota: b
       </ul>
       {schemes.length > 0 && (
         <ul className="mt-3 flex flex-col gap-2">
-          {schemes.map((s) => (
-            <li key={s.scheme_id} className="flex items-center gap-2 rounded-xl bg-paper p-2.5">
-              <span className="text-xl">{SCHEME_TYPE[s.type] ?? "📄"}</span>
-              <span className="flex-1 text-sm font-semibold">{pick(s.name)}</span>
-              <Pill tone={s.status === "eligible" ? "good" : s.status === "need_info" ? "sun" : "neutral"}>
-                {t(s.status === "eligible" ? "eligibleNow" : s.status === "need_info" ? "needInfo" : "eligibleLater")}
-              </Pill>
-            </li>
-          ))}
+          {schemes.map((s) => {
+            const missing = s.status === "need_info" && s.missing_facts.length > 0
+              ? missingFactLabels(s.missing_facts, pick).join(", ")
+              : "";
+            return (
+              <li key={s.scheme_id} className="flex flex-col gap-1.5 rounded-xl bg-paper p-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-xl">{SCHEME_TYPE[s.type] ?? "📄"}</span>
+                  <span className="flex-1 text-sm font-semibold">{pick(s.name)}</span>
+                  <Pill tone={s.status === "eligible" ? "good" : s.status === "need_info" ? "sun" : "neutral"}>
+                    {t(s.status === "eligible" ? "eligibleNow" : s.status === "need_info" ? "needInfo" : "eligibleLater")}
+                  </Pill>
+                </div>
+                {missing && (
+                  <div className="flex items-center justify-between gap-2 pl-7 text-xs">
+                    <span className="text-muted">{t("needsFacts", { facts: missing })}</span>
+                    <button type="button" onClick={onAnswer} className="shrink-0 font-bold text-accent-dark underline">
+                      {t("answerMissingFacts")} →
+                    </button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

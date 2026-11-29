@@ -45,7 +45,23 @@ OTP_TRIES = 5
 SMS_RESEND_SECONDS = 30
 SMS_DAILY_CAP = int(os.getenv("SMS_DAILY_CAP", "5"))
 ROLES = ("student", "teacher", "funder", "employer")
+ROLE_LABELS = {
+    "student": "student",
+    "teacher": "teacher",
+    "funder": "donor",
+    "employer": "employer",
+}
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[a-z]{2,}$", re.I)
+
+
+def _role_mismatch_message(kind: str, known_role: str, picked_role: str) -> str:
+    noun = "number" if kind == "phone" else "email"
+    known_label = ROLE_LABELS.get(known_role, known_role)
+    picked_label = ROLE_LABELS.get(picked_role, picked_role)
+    return (
+        f"This {noun} is already registered as {known_label}. "
+        f"Use a different number or email for {picked_label}, or sign in as {known_label}."
+    )
 
 
 def normalise(login: str) -> tuple[str, str]:
@@ -125,7 +141,7 @@ def request_otp(body: OtpIn):
             "select count(*) as n from login_otp where login_hash = %s and created_at >= %s",
             (lh, now - timedelta(hours=24)),
         ).fetchone()["n"]
-        if daily >= SMS_DAILY_CAP:
+        if enforce_resend and daily >= SMS_DAILY_CAP:
             raise HTTPException(429, "Daily sign-in code limit reached; try again tomorrow")
         # one live code per login: asking again kills the older ones
         con.execute("update login_otp set used_at = %s where login_hash = %s and used_at is null", (now, lh))
@@ -141,6 +157,8 @@ def request_otp(body: OtpIn):
         delivery = "sms" if sent else "demo"
     out = {"sent_to": mask(kind, value), "kind": kind, "new_account": known is None,
            "delivery": delivery, "minutes": OTP_MINUTES}
+    if known:
+        out["known_role"] = known["role"]
     if not sent:
         if not settings.OTP_DEMO:
             raise HTTPException(503, "Sign-in codes cannot be sent right now")
@@ -227,6 +245,10 @@ def _sign_in(body: VerifyIn, kind: str, value: str, lh: str, otp_id: int) -> dic
         acc = con.execute("select * from account where login_hash = %s", (lh,)).fetchone()
         if acc and acc["disabled_at"] is not None:
             raise HTTPException(403, "This account has been switched off")
+        if acc and acc["role"] in ("employer", "funder") and acc.get("org_status") == "rejected":
+            raise HTTPException(403, "This partner account was not approved")
+        if acc and body.role and body.role != acc["role"]:
+            raise HTTPException(409, _role_mismatch_message(kind, acc["role"], body.role))
         if not acc:
             acc = _create_account(con, body, kind, value, lh)
         old = con.execute("select account_id, revoked_at from device where id = %s", (body.device_id,)).fetchone()

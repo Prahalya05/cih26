@@ -2,17 +2,21 @@
 // Output: a recorded prompt if one exists (public/audio/manifest.json), otherwise the phone's text-to-speech.
 // Input: push-to-talk recording (record, then upload). Live streaming doesn't survive 2G/3G.
 
-import { lookupManifestAudio, resolveSpeakSource, summarizeVoiceCapabilities, type SpeakSource, type VoiceCapabilities } from "@disha/engine";
+import { lookupManifestAudio, recordedLanguagesFromManifest, resolveSpeakSource, summarizeVoiceCapabilities, type SpeakSource, type VoiceCapabilities } from "@disha/engine";
 import type { LangCode } from "./i18n";
 import { apiFetch } from "./api";
 
-export { lookupManifestAudio, resolveSpeakSource, summarizeVoiceCapabilities, type SpeakSource, type VoiceCapabilities };
+export { lookupManifestAudio, recordedLanguagesFromManifest, resolveSpeakSource, summarizeVoiceCapabilities, type SpeakSource, type VoiceCapabilities };
 
 let manifest: Record<string, string> | null = null;
-fetch("/audio/manifest.json")
+const manifestReady = fetch("/audio/manifest.json")
   .then((r) => (r.ok ? r.json() : { files: {} }))
-  .then((m) => { manifest = m.files ?? {}; })
-  .catch(() => { manifest = {}; });
+  .then((m) => { manifest = m.files ?? {}; return manifest; })
+  .catch(() => { manifest = {}; return manifest; });
+
+export async function getRecordedLanguages(): Promise<string[]> {
+  return recordedLanguagesFromManifest(manifest ?? await manifestReady);
+}
 
 const BCP47: Record<LangCode, string> = { ta: "ta-IN", en: "en-IN", hi: "hi-IN" };
 

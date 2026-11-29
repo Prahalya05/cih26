@@ -19,8 +19,10 @@ export default function NewStudent({ go }: { go: Go }) {
   const [avatar, setAvatar] = useState("");
   const [code, setCode] = useState(() => account?.class_code ?? lastCode());
   const [birthYear, setBirthYear] = useState("");
+  const currentYear = new Date().getFullYear();
   const year = Number(birthYear);
-  const validYear = Number.isInteger(year) && year >= 1950 && year <= new Date().getFullYear() - 8;
+  const validYear = birthYear.length === 4 && Number.isInteger(year) && year >= 1950 && year <= currentYear;
+  const badYear = birthYear.length > 0 && !validYear;
 
   const create = async () => {
     const id = newId();
@@ -78,6 +80,7 @@ export default function NewStudent({ go }: { go: Go }) {
           className="min-h-14 rounded-xl border border-line bg-surface px-4 text-lg"
           autoComplete="off"
         />
+        {badYear && <span className="text-xs font-semibold text-bad">1950 – {currentYear}</span>}
       </label>
 
       <label className="flex flex-col gap-1">
@@ -91,7 +94,7 @@ export default function NewStudent({ go }: { go: Go }) {
         />
       </label>
 
-      <Button className="mt-auto" disabled={!avatar} onClick={create}>{t("next")} <Icon name="next" className="size-5" /></Button>
+      <Button className="mt-auto" disabled={!avatar || !validYear} onClick={create}>{t("next")} <Icon name="next" className="size-5" /></Button>
     </Screen>
   );
 }

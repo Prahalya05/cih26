@@ -7,7 +7,7 @@ import { useState } from "react";
 import { Button, Screen, SpeakButton } from "../components/ui";
 import { Icon } from "../components/Icon";
 import { useT, type StringKey } from "../lib/i18n";
-import { requestOtp, verifyOtp, type AccountRole, type OtpSent } from "../lib/auth";
+import { requestOtp, roleMismatchFromOtp, verifyOtp, type AccountRole, type OtpSent } from "../lib/auth";
 
 const ROLES: { role: AccountRole; emoji: string; label: StringKey; hint: StringKey }[] = [
   { role: "student", emoji: "🎒", label: "roleStudent", hint: "roleStudentHint" },
@@ -30,15 +30,20 @@ export default function SignIn({ onExplore }: { onExplore: () => void }) {
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [mismatch, setMismatch] = useState<{ knownRole: AccountRole; sent: OtpSent } | null>(null);
   // Set by lib/api.ts when the server ended a session that was unused for too long.
   const [idle] = useState(() => { try { return localStorage.getItem("disha.signin_reason") === "idle"; } catch { return false; } });
 
   const ask = async () => {
-    setBusy(true); setError("");
+    setBusy(true); setError(""); setMismatch(null);
     const r = await requestOtp(login);
     setBusy(false);
     if ("error" in r) setError(r.error);
-    else { setSent(r); setCode(""); }
+    else {
+      const known = role ? roleMismatchFromOtp(r, role) : null;
+      if (known) setMismatch({ knownRole: known, sent: r });
+      else { setSent(r); setCode(""); }
+    }
   };
 
   const verify = async () => {
@@ -53,7 +58,9 @@ export default function SignIn({ onExplore }: { onExplore: () => void }) {
           join_code: needsCode && mode === "school" ? joinCode.trim() : undefined,
           privacy_ok: privacyOk,
         }
-      : undefined;
+      : role
+        ? { role }
+        : undefined;
     const r = await verifyOtp(login, code, extra);
     setBusy(false);
     if ("error" in r) setError(r.error);
@@ -97,19 +104,40 @@ export default function SignIn({ onExplore }: { onExplore: () => void }) {
   }
 
   const roleInfo = ROLES.find((r) => r.role === role)!;
+  const knownInfo = mismatch ? ROLES.find((r) => r.role === mismatch.knownRole)! : null;
 
   return (
-    <Screen title={`${roleInfo.emoji} ${t(roleInfo.label)}`} onBack={() => { if (sent) setSent(null); else setRole(null); setError(""); }}>
+    <Screen title={`${roleInfo.emoji} ${t(roleInfo.label)}`} onBack={() => { if (sent) setSent(null); else if (mismatch) setMismatch(null); else setRole(null); setError(""); }}>
       {!sent && (
         <>
           <h2 className="text-xl font-extrabold">{t("signInTitle")}</h2>
           <p className="text-muted">{t("signInHint")}</p>
           <label className="flex flex-col gap-1">
             <span className="font-semibold">{t("phoneOrEmail")}</span>
-            <input value={login} onChange={(e) => setLogin(e.target.value)} inputMode="email" autoComplete="username"
+            <input value={login} onChange={(e) => { setLogin(e.target.value); if (mismatch) setMismatch(null); }} inputMode="email" autoComplete="username"
               placeholder="98765 43210 / name@mail.com" className="min-h-14 rounded-xl border border-line bg-surface px-4 text-lg" />
           </label>
-          <Button disabled={login.trim().length < 5 || busy} onClick={() => void ask()}>{busy ? "…" : t("getCode")} <Icon name="next" className="size-5" /></Button>
+          {mismatch && knownInfo ? (
+            <div role="alert" className="flex flex-col gap-3 rounded-2xl border border-bad/30 bg-bad-soft p-4">
+              <p className="text-sm font-semibold text-bad">
+                {t("roleMismatchMsg", {
+                  kind: t(mismatch.sent.kind === "phone" ? "kindNumber" : "kindEmail"),
+                  known: t(knownInfo.label),
+                  picked: t(roleInfo.label),
+                })}
+              </p>
+              <div className="flex flex-col gap-2">
+                <Button kind="ghost" onClick={() => { setMismatch(null); setLogin(""); setError(""); }}>
+                  {t("useDifferentLogin", { role: t(roleInfo.label) })}
+                </Button>
+                <Button onClick={() => { setRole(mismatch.knownRole); setSent(mismatch.sent); setCode(""); setMismatch(null); setError(""); }}>
+                  {t("signInAsRole", { role: t(knownInfo.label) })}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <Button disabled={login.trim().length < 5 || busy} onClick={() => void ask()}>{busy ? "…" : t("getCode")} <Icon name="next" className="size-5" /></Button>
+          )}
           <p className="flex items-start gap-2 text-xs text-muted"><Icon name="lock" className="mt-0.5 size-4 shrink-0" />{t("loginPrivacyNote")}</p>
         </>
       )}

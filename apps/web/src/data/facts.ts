@@ -3,6 +3,14 @@
 
 import type { Facts } from "@disha/engine";
 
+/** Human-readable labels for missing fact keys reported by the scheme eligibility engine. */
+export function missingFactLabels(missing: string[], pick: (o: { en: string; ta?: string }) => string): string[] {
+  return missing.map((f) => {
+    const q = FACT_QUESTIONS[f];
+    return q ? pick(q) : f.replace(/_/g, " ");
+  });
+}
+
 export interface Option {
   value: string | number | boolean;
   en: string;

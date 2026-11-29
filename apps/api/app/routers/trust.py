@@ -90,6 +90,10 @@ def create_posting(body: PostingIn, dev: Device = Depends(auth.role_in("teacher"
            "riasec": riasec, "posted_by": dev.role, "sample": False}
     opp = {k: v for k, v in opp.items() if v is not None}
     with db.connect() as con:
+        if dev.role == "employer":
+            st = con.execute("select org_status from account where id = %s and disabled_at is null", (acc,)).fetchone()
+            if not st or st.get("org_status") != "approved":
+                raise HTTPException(403, "Your organisation must be approved before posting")
         target_school = (dev.school_id or (dev.schools[0] if dev.schools else None)) if dev.role == "teacher" else None
         con.execute("insert into posting(id, account_id, role, school_id, opportunity) values (%s, %s, %s, %s, %s)",
                     (pid, acc, dev.role, target_school, Jsonb(opp)))

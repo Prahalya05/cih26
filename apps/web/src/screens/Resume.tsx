@@ -34,7 +34,16 @@ export default function Resume({ go, id }: { go: Go; id: string }) {
   const setExtras = (x: ResumeExtras) => { setExtrasState(x); saveExtras(id, x); };
 
   const resume = useMemo(() => (student ? buildResume(student, analyse(student, actions, lang, profile), profile, extras) : null), [student, actions, profile, extras, lang]);
-  if (!student || !resume) return null;
+  if (!student || !resume) {
+    return (
+      <Screen title={t("myResume")} onBack={() => go({ name: "account" })}>
+        <Card className="flex flex-col gap-3">
+          <p className="text-sm text-muted">{t("noStudentProfileYet")}</p>
+          <Button onClick={() => go({ name: "new" })}>{t("newStudent")}</Button>
+        </Card>
+      </Screen>
+    );
+  }
 
   const upload = async (file: File) => {
     setBusy(true); setError(""); setRead(null);

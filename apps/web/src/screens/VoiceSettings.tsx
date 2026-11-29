@@ -7,11 +7,12 @@ import { Button, Card, Pill, Screen } from "../components/ui";
 import { Icon } from "../components/Icon";
 import { useT } from "../lib/i18n";
 import { apiFetch } from "../lib/api";
-import { getVoiceCapabilities, Recorder, speakWithResult, type SpeakSource } from "../lib/speech";
+import { getRecordedLanguages, getVoiceCapabilities, Recorder, speakWithResult, type SpeakSource } from "../lib/speech";
 
 export default function VoiceSettings({ go }: { go: Go }) {
   const { t, lang } = useT();
   const [caps, setCaps] = useState(() => getVoiceCapabilities(lang));
+  const [recordedLangs, setRecordedLangs] = useState<string[]>([]);
   const [sampleSource, setSampleSource] = useState<SpeakSource | null>(null);
   const [recording, setRecording] = useState(false);
   const [transcript, setTranscript] = useState("");
@@ -20,6 +21,10 @@ export default function VoiceSettings({ go }: { go: Go }) {
 
   useEffect(() => {
     setCaps(getVoiceCapabilities(lang));
+    void getRecordedLanguages().then((langs) => {
+      setRecordedLangs(langs);
+      setCaps(getVoiceCapabilities(lang));
+    });
     if (!("speechSynthesis" in window)) return;
     const update = () => setCaps(getVoiceCapabilities(lang));
     speechSynthesis.addEventListener("voiceschanged", update);
@@ -89,6 +94,12 @@ export default function VoiceSettings({ go }: { go: Go }) {
             <Pill tone={ok ? "good" : "neutral"}>{ok ? `✓ ${t("voiceYes")}` : `✗ ${t("voiceNo")}`}</Pill>
           </div>
         ))}
+        <div className="flex items-center justify-between py-1.5 text-sm">
+          <span>{t("voiceCapRecorded")}</span>
+          <Pill tone={recordedLangs.length ? "good" : "neutral"}>
+            {recordedLangs.length ? `✓ ${recordedLangs.join(", ")}` : `✗ ${t("voiceRecordedNone")}`}
+          </Pill>
+        </div>
       </Card>
 
       <Card className="flex flex-col gap-3">

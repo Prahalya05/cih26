@@ -21,7 +21,10 @@ MEENA = {"education": "class10", "riasec": {"A": 0.9, "E": 0.6, "R": 0.5},
 
 
 def test_health(client):
-    assert client.get("/health").json() == {"ok": True, "ai": "keywords"}
+    data = client.get("/health").json()
+    assert data["ok"] is True and data["ai"] == "keywords"
+    assert isinstance(data["commit"], str) and len(data["commit"]) > 0
+    assert isinstance(data["build_time"], str) and len(data["build_time"]) > 0
 
 
 def test_kb(client):

@@ -199,6 +199,7 @@ def unpublish_profile(student_id: str, dev: Device = Depends(auth.school_member)
 @router.post("/consent/guardian-otp", summary="Send a guardian OTP for minor consent (stores only HMAC, never raw phone)",
              dependencies=[Depends(limit("guardian_otp", per_minute=10))])
 def send_guardian_otp(body: GuardianOtpIn, dev: Device = Depends(auth.school_member)):
+    from ..adapters import sms
     from .accounts import login_hash, normalise
     kind, norm = normalise(body.phone)
     if kind != "phone":
@@ -226,7 +227,11 @@ def send_guardian_otp(body: GuardianOtpIn, dev: Device = Depends(auth.school_mem
             "guardian_hmac = excluded.guardian_hmac, code_hash = excluded.code_hash, expires_at = excluded.expires_at, "
             "tries = 0, verified_at = null",
             (body.student_id, ghmac, chash, exp))
-    return {"ok": True, **({"demo_code": code} if settings.OTP_DEMO else {})}
+    provider = sms.get_sms_provider()
+    sent = bool(provider.send_otp(norm, code, minutes=OTP_TTL_MIN)) if provider else sms.send_code(norm, code, OTP_TTL_MIN)
+    if not sent and not settings.OTP_DEMO:
+        raise HTTPException(503, "Guardian code could not be sent right now")
+    return {"ok": True, "delivery": "sms" if sent else "demo", **({"demo_code": code} if (not sent and settings.OTP_DEMO) else {})}
 
 
 @router.post("/consent/guardian-otp/verify", summary="Verify guardian OTP and record verification timestamp in guardian_otp",
@@ -358,6 +363,9 @@ def public_profile(slug: str, response: Response):
 
 class PartnerStatusIn(BaseModel):
     status: Literal["pending", "approved", "rejected"]
+    reason: str = Field("", max_length=300)
+    actor: str = Field("admin", max_length=80)
+    notify_email: str | None = Field(None, max_length=120)
 
 
 @router.get("/admin/partners", summary="List partner (employer/funder) accounts for verification (admin only)")
@@ -366,21 +374,37 @@ def list_partners(x_admin_token: str | None = Header(None)):
     _admin(x_admin_token)
     with db.connect() as con:
         rows = con.execute(
-            "select id, role, name, org, org_status, created_at from account "
+            "select id, role, name, org, org_status, login_masked as login, login_kind, created_at from account "
             "where role in ('employer', 'funder') and disabled_at is null order by created_at desc"
         ).fetchall()
-    return {"partners": [dict(r) for r in rows]}
+        audit = con.execute(
+            "select id, account_id, status, actor, reason, created_at from partner_audit "
+            "order by created_at desc limit 100"
+        ).fetchall()
+    return {"partners": [dict(r) for r in rows], "audit": [dict(a) for a in audit]}
 
 
 @router.patch("/admin/partners/{account_id}", summary="Approve or reject a partner (employer/funder) account (admin only)")
 def set_partner_status(account_id: str, body: PartnerStatusIn, x_admin_token: str | None = Header(None)):
+    from ..adapters import brevo
     from .v1 import _admin
     _admin(x_admin_token)
+    actor = (body.actor or "admin").strip() or "admin"
+    reason = (body.reason or "").strip()
     with db.connect() as con:
         row = con.execute(
-            "update account set org_status = %s where id = %s and role in ('employer', 'funder') returning id, role, org, org_status",
+            "update account set org_status = %s where id = %s and role in ('employer', 'funder') "
+            "returning id, role, org, org_status",
             (body.status, account_id),
         ).fetchone()
-    if not row:
-        raise HTTPException(404, "Partner account not found")
-    return dict(row)
+        if not row:
+            raise HTTPException(404, "Partner account not found")
+        audit = con.execute(
+            "insert into partner_audit(account_id, status, actor, reason) values (%s, %s, %s, %s) "
+            "returning id, account_id, status, actor, reason, created_at",
+            (account_id, body.status, actor, reason),
+        ).fetchone()
+    email_sent = False
+    if body.status == "approved" and body.notify_email:
+        email_sent = brevo.send_partner_approved(body.notify_email, row["org"])
+    return {**dict(row), "audit": dict(audit), "email_sent": email_sent}

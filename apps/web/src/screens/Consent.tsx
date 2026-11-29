@@ -9,6 +9,7 @@ import { db, isMinorStudent, patchStudent, type ConsentMethod, type Scope } from
 import { useT, type StringKey } from "../lib/i18n";
 import { Icon } from "../components/Icon";
 import { apiFetch } from "../lib/api";
+import { deviceId } from "../lib/events";
 import { isOnline, syncNow } from "../lib/sync";
 
 export const OPTIONAL_SCOPES: { scope: Scope; key: StringKey }[] = [
@@ -43,6 +44,20 @@ export default function Consent({ go, id }: { go: Go; id: string }) {
   const sendGuardianOtp = async () => {
     setOtpErr("");
     if (!isOnline()) { setOtpErr(t("offline")); return; }
+    await apiFetch("/v2/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        device_id: await deviceId(),
+        students: [{
+          id: student.id,
+          name: student.name,
+          facilitator_code: student.facilitator_code,
+          birth_year: student.birth_year,
+        }],
+        events: [],
+      }),
+    });
     await syncNow();
     const r = await apiFetch("/v2/consent/guardian-otp", {
       method: "POST", headers: { "Content-Type": "application/json" },

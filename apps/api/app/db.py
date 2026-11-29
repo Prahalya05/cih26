@@ -10,16 +10,20 @@ The v1 functions below keep /v1/sync working on the legacy tables until phones m
 from __future__ import annotations
 
 import json
+import logging
 import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from urllib.parse import urlparse
 
 import psycopg
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
 from . import settings
+
+logger = logging.getLogger(__name__)
 
 APP_ROLE = "disha_api"
 _pool: ConnectionPool | None = None
@@ -32,6 +36,17 @@ def _configure(con: psycopg.Connection) -> None:
 
 
 _pool_lock = threading.Lock()
+
+
+def log_db_target(url: str | None = None) -> None:
+    """Log the DB username and port family at startup without ever logging passwords or full URLs."""
+    parsed = urlparse(url or settings.DATABASE_URL)
+    user = parsed.username or "unknown"
+    port = parsed.port or 5432
+    family = "transaction-pooler" if port == 6543 else "session-or-direct" if port == 5432 else "custom"
+    logger.info("db.target user=%s port=%s family=%s", user, port, family)
+    if port == 6543:
+        logger.warning("db.target port 6543 is transaction mode; session pooler (5432) is required for SET ROLE")
 
 
 def pool() -> ConnectionPool:
@@ -49,8 +64,11 @@ def pool() -> ConnectionPool:
         if _pool is None or _url != settings.DATABASE_URL:  # the URL changes only in tests
             old = _pool
             _url = settings.DATABASE_URL
-            _pool = ConnectionPool(_url, min_size=1, max_size=settings.DB_POOL_MAX, kwargs={"row_factory": dict_row},
-                                   configure=_configure, open=True, timeout=settings.DB_POOL_TIMEOUT)
+            _pool = ConnectionPool(
+                _url, min_size=1, max_size=settings.DB_POOL_MAX, kwargs={"row_factory": dict_row},
+                configure=_configure, check=ConnectionPool.check_connection,
+                max_idle=300, max_lifetime=1800, open=True, timeout=settings.DB_POOL_TIMEOUT,
+            )
             if old is not None:
                 old.close()
         return _pool

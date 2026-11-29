@@ -2,35 +2,9 @@
 
 import type { Go, Route } from "../App";
 import type { Account } from "../lib/auth";
-import { useT, type StringKey } from "../lib/i18n";
-import { Icon, type IconName } from "./Icon";
-
-interface Tab { label: StringKey; icon: IconName; to: Route; match: Route["name"][] }
-
-function tabsFor(a: Account): Tab[] {
-  const account: Tab = { label: "tabAccount", icon: "users", to: { name: "account" }, match: ["account", "privacy"] };
-  const how: Tab = { label: "tabHow", icon: "scan", to: { name: "how" }, match: ["how"] };
-  switch (a.role) {
-    case "teacher":
-      return [
-        { label: "tabClass", icon: "teacher", to: { name: a.school_kind === "school" ? "teacher" : "classrooms" }, match: ["teacher", "rate", "graph", "docs", "studentProfile", "classrooms"] },
-        { label: "tabCourses", icon: "cap", to: { name: "teacherCourses" }, match: ["teacherCourses", "courseBuilder", "course", "teacherProfile"] },
-        { label: "tabJobs", icon: "briefcase", to: { name: "jobs" }, match: ["jobs"] },
-        { ...account, match: ["account", "privacy", "roles", "how"] },
-      ];
-    case "funder":
-      return [{ label: "tabPayouts", icon: "wallet", to: { name: "funder" }, match: ["funder"] }, how, account];
-    case "employer":
-      return [{ label: "tabJobs", icon: "briefcase", to: { name: "jobs" }, match: ["jobs"] }, how, account];
-    default:
-      return [
-        { label: "tabHome", icon: "target", to: { name: "home" }, match: ["home", "new", "situation", "talk", "consent", "cards", "questions", "facts", "results", "career", "assess", "game", "sample", "order", "proof", "aimTrack", "aimQuiz", "graph"] },
-        { label: "tabLearn", icon: "cap", to: { name: "courses" }, match: ["courses", "course", "teacherProfile"] },
-        { label: "tabResume", icon: "idcard", to: { name: "home" }, match: ["resume", "docs"] },
-        { ...account, match: ["account", "privacy", "studentProfile", "roles", "how", "findClass"] },
-      ];
-  }
-}
+import { useT } from "../lib/i18n";
+import { tabsFor } from "../lib/routing";
+import { Icon } from "./Icon";
 
 export function BottomNav({ account, route, go, xray = false }: { account: Account; route: Route; go: Go; xray?: boolean }) {
   const { t } = useT();
