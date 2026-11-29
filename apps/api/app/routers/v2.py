@@ -400,6 +400,7 @@ def order_link(event_id: str, request: Request, dev: Device = Depends(auth.schoo
         ev = con.execute("select id, student_id, kind from evidence_event where id = %s", (event_id,)).fetchone()
         if not ev or ev["kind"] != "order":
             raise HTTPException(404, "Unknown job; sync the phone first")
+        auth.check_student_access(con, dev, ev["student_id"])
         old = con.execute("select token from confirm_token where event_id = %s and used_at is null and expires_at > now()",
                           (event_id,)).fetchone()
         if old:
@@ -468,8 +469,10 @@ def confirm_otp(body: ConfirmOtpIn):
     with db.connect() as con:
         row = _token_row(con, body.token)
         sid = row["student_id"]
-        stu_accs = con.execute("select login_hash from account where student_id = %s and disabled_at is null",
-                               (sid,)).fetchall()
+        # every account holding this profile: its first profile (account.student_id) or profiles 2-3 (account_student)
+        stu_accs = con.execute("select login_hash from account where disabled_at is null and (student_id = %s or id in "
+                               "(select account_id from account_student where student_id = %s))",
+                               (sid, sid)).fetchall()
         if any(hmac.compare_digest(a["login_hash"], bhmac) for a in stu_accs):
             raise HTTPException(400, "Buyer phone cannot be the student's own phone")
         priv = con.execute(

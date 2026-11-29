@@ -70,3 +70,12 @@ test("non-students on any student-only route (refresh or back button) redirect t
   assert.deepEqual(resolveRouteForAccount({ name: "funder" }, null), { name: "home" });
   assert.deepEqual(resolveRouteForAccount({ name: "how" }, null), { name: "how" });
 });
+
+test("a teacher may open a demo student's Results (Play the story), never a real student's", () => {
+  const teacher = acc("teacher", { school_kind: "school" });
+  assert.deepEqual(resolveRouteForAccount({ name: "results", id: "demo_ABC_0", tab: "strengths" }, teacher),
+    { name: "results", id: "demo_ABC_0", tab: "strengths" });
+  assert.equal(resolveRouteForAccount({ name: "results", id: "s1" }, teacher).name, "teacher");
+  assert.equal(resolveRouteForAccount({ name: "results", id: "demo_ABC_0" }, acc("funder")).name, "funder");
+  assert.equal(resolveRouteForAccount({ name: "career", id: "demo_ABC_0", occ: "occ_1" }, teacher).name, "teacher");
+});

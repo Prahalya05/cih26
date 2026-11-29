@@ -213,12 +213,18 @@ function SkillLevels({ id, go, claimed, persona }: { id: string; go: Go; claimed
 function StoryBanner({ id }: { id: string }) {
   const { t, pick } = useT();
   const row = useLive(() => db.meta.get(STORY_KEY), [], undefined);
-  const v = row?.value as { student: string; step: number; of: number; label: { en: string; ta: string } } | undefined;
+  const v = row?.value as { student: string; step: number; of: number; label: { en: string; ta: string } | null } | undefined;
   if (!v || v.student !== id) return null;
   return (
     <div className="sticky top-2 z-10 rounded-2xl bg-brand p-4 text-white shadow-lg" role="status" aria-live="polite">
-      <p className="text-sm opacity-90">▶ {t("storyStep", { n: v.step + 1, of: v.of })}</p>
-      <p className="text-lg font-semibold">{pick(v.label)}</p>
+      {v.step < 0 || !v.label ? (
+        <p className="flex items-center gap-2 text-lg font-semibold"><span className="size-4 animate-spin rounded-full border-2 border-white border-t-transparent" aria-hidden />▶ {t("playStory")}…</p>
+      ) : (
+        <>
+          <p className="text-sm opacity-90">▶ {t("storyStep", { n: v.step + 1, of: v.of })}</p>
+          <p className="text-lg font-semibold">{pick(v.label)}</p>
+        </>
+      )}
     </div>
   );
 }

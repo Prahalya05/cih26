@@ -32,8 +32,10 @@ export async function playStory(studentId: string, steps: StoryStep[], onStep?: 
     await db.events.bulkDelete(all.filter((e) => e.device_id === DEVICE).map((e) => e.id));
     await refreshSkillState(studentId);
     const batches = storyEvents(studentId, steps);
+    // show the banner straight away, so it is clear a replay has started (step -1 = "starting")
+    await db.meta.put({ key: STORY_KEY, value: { student: studentId, step: -1, of: steps.length, label: null } });
     for (let i = 0; i < batches.length; i++) {
-      await new Promise((r) => setTimeout(r, pauseMs));
+      await new Promise((r) => setTimeout(r, i === 0 ? 1000 : pauseMs));
       onStep?.(i);
       await db.meta.put({ key: STORY_KEY, value: { student: studentId, step: i, of: steps.length, label: steps[i].label } });
       await db.events.bulkPut(asStored(batches[i]));

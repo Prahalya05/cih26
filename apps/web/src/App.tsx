@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { homeFor, resolveRouteForAccount } from "./lib/routing";
+import { homeFor, resolveRouteForAccount, isDemoResults } from "./lib/routing";
 import { LangContext, useT, type LangCode } from "./lib/i18n";
 import { applySwUpdate, useSwUpdate } from "./lib/pwa";
 import { stopSpeaking } from "./lib/speech";
@@ -293,7 +293,7 @@ function UpdateBanner() {
       {isStudent && effectiveRoute.name === "cards" && <Cards go={go} id={effectiveRoute.id} />}
       {isStudent && effectiveRoute.name === "questions" && <Questions go={go} id={effectiveRoute.id} />}
       {isStudent && effectiveRoute.name === "facts" && <FactsScreen go={go} id={effectiveRoute.id} />}
-      {isStudent && effectiveRoute.name === "results" && <Results go={go} id={effectiveRoute.id} tab={effectiveRoute.tab ?? "strengths"} />}
+      {(isStudent || isDemoResults(effectiveRoute, account)) && effectiveRoute.name === "results" && <Results go={go} id={effectiveRoute.id} tab={effectiveRoute.tab ?? "strengths"} />}
       {isStudent && effectiveRoute.name === "career" && <CareerDetail go={go} id={effectiveRoute.id} occ={effectiveRoute.occ} />}
       {effectiveRoute.name === "teacher" && <Teacher go={go} />}
       {isStudent && effectiveRoute.name === "assess" && <Assess go={go} id={effectiveRoute.id} subskill={effectiveRoute.subskill} />}
