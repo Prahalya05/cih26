@@ -32,6 +32,7 @@ _url: str | None = None
 
 def _configure(con: psycopg.Connection) -> None:
     con.execute(f"set role {APP_ROLE}")
+    con.execute("set search_path = public, extensions")
     con.commit()
 
 

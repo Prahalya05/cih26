@@ -42,12 +42,12 @@ def _fail(msg: str) -> int:
     return 1
 
 
-def _register_device(client: httpx.Client, join_code: str) -> str:
+def _register_device(client: httpx.Client, join_code: str) -> tuple[str, str]:
     dev_id = f"claimtest_{secrets.token_hex(6)}"
-    r = client.post("/v2/devices", json={"device_id": dev_id, "join_code": join_code})
+    r = client.post("/v2/devices", json={"device_id": dev_id, "code": join_code})
     if r.status_code != 200:
         raise RuntimeError(f"POST /v2/devices failed ({r.status_code}): {r.text}")
-    return r.json()["token"]
+    return dev_id, r.json()["token"]
 
 
 def _generate_proof(cred: dict, secret: int, milestone: dict, payout: str, today: int) -> dict:
@@ -98,6 +98,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--api-url", default="http://127.0.0.1:8000")
     ap.add_argument("--token", default=os.getenv("DEVICE_TOKEN", ""))
+    ap.add_argument("--device-id", default="")
     ap.add_argument("--join-code", default="")
     ap.add_argument("--milestone", type=int, default=1)
     ap.add_argument("--payout", default="0x000000000000000000000000000000000000dEaD")
@@ -124,13 +125,14 @@ def main() -> int:
         if not token:
             if not args.join_code:
                 return _fail("Provide --token <DEVICE_TOKEN> or --join-code <CODE>")
-            token = _register_device(client, args.join_code.strip())
+            dev_id, token = _register_device(client, args.join_code.strip())
+        else:
+            dev_id = args.device_id.strip() or f"dev_claim_{secrets.token_hex(4)}"
         hdr = {"Authorization": f"Bearer {token}"}
 
         # 1. Create test student meeting the milestone (consent + level + confirmed orders)
         now_ms = int(time.time() * 1000)
         stu_id = f"stu_claim_{secrets.token_hex(4)}"
-        dev_id = f"dev_claim_{secrets.token_hex(4)}"
         events = []
         min_level = max(1, int(milestone["min_level"]))
         if min_level >= 1:

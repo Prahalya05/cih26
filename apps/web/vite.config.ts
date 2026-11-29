@@ -48,7 +48,7 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         globPatterns: ["**/*.{js,css,html,svg,mp3,wav,json}"],
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/v1\//, /^\/docs/, /^\/health/],
+        navigateFallbackDenylist: [/^\/v1\//, /^\/v2\//, /^\/docs/, /^\/health/],
       },
     }),
   ],

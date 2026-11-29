@@ -54,7 +54,7 @@ export async function clearLocalUserData(): Promise<void> {
     localStorage.removeItem("disha.join");
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
-      if (k && (k.startsWith("disha.docs.") || k.startsWith("disha.story."))) localStorage.removeItem(k);
+      if (k && (k.startsWith("disha.docs.") || k.startsWith("disha.story.") || k.startsWith("disha.order_links."))) localStorage.removeItem(k);
     }
   } catch { /* ignore */ }
   try {
