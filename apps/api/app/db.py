@@ -49,6 +49,9 @@ def log_db_target(url: str | None = None) -> None:
         logger.warning("db.target port 6543 is transaction mode; session pooler (5432) is required for SET ROLE")
 
 
+_CHECK_CONN = ConnectionPool.check_connection
+
+
 def pool() -> ConnectionPool:
     """The process's one connection pool, made on first use (or at startup, see main.py).
 
@@ -66,7 +69,7 @@ def pool() -> ConnectionPool:
             _url = settings.DATABASE_URL
             _pool = ConnectionPool(
                 _url, min_size=1, max_size=settings.DB_POOL_MAX, kwargs={"row_factory": dict_row},
-                configure=_configure, check=ConnectionPool.check_connection,
+                configure=_configure, check=_CHECK_CONN,
                 max_idle=300, max_lifetime=1800, open=True, timeout=settings.DB_POOL_TIMEOUT,
             )
             if old is not None:

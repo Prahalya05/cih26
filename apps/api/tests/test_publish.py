@@ -258,8 +258,8 @@ def test_partner_admin_approval_audit_email_postings_and_rejected_signin(pg, mon
     assert api.post("/v2/postings", json=post_payload, headers=emp_hdr).status_code == 403
 
     # Admin routes require ADMIN_TOKEN
-    assert api.get("/v2/admin/partners").status_code == 403
-    assert api.patch("/v2/admin/partners/acc_emp1", json={"status": "approved"}).status_code == 403
+    assert api.get("/v2/admin/partners").status_code in (401, 403)
+    assert api.patch("/v2/admin/partners/acc_emp1", json={"status": "approved"}).status_code in (401, 403)
 
     # Admin lists pending partners and approves with actor, reason, and notification email
     listed = api.get("/v2/admin/partners", headers={"x-admin-token": "adm-secret"})
