@@ -162,6 +162,7 @@ def refresh_published_snapshots(con, student_ids: set[str]) -> None:
 @router.post("/profile/publish/preview", summary="Build an exact allow-listed preview of what others will see")
 def preview_publish(body: PublishIn, dev: Device = Depends(auth.school_member)):
     with db.connect(dev.schools) as con:
+        auth.check_student_access(con, dev, body.student_id)
         st, school_name, events = _load_student_and_events(con, body.student_id)
     is_minor, age_band = _is_minor(st.get("birth_year"))
     snap = build_snapshot(st, school_name, events, body.avatar, body.interest_tags, is_minor, age_band)
@@ -171,6 +172,7 @@ def preview_publish(body: PublishIn, dev: Device = Depends(auth.school_member)):
 @router.post("/profile/publish", summary="Publish or unpublish a student's allow-listed profile snapshot")
 def publish_profile(body: PublishIn, dev: Device = Depends(auth.school_member)):
     with db.connect(dev.schools) as con:
+        auth.check_student_access(con, dev, body.student_id)
         st, school_name, events = _load_student_and_events(con, body.student_id)
         is_minor, age_band = _is_minor(st.get("birth_year"))
         if body.visibility == "private":
@@ -192,6 +194,7 @@ def publish_profile(body: PublishIn, dev: Device = Depends(auth.school_member)):
 @router.delete("/profile/publish/{student_id}", summary="Instant unpublish of a student's profile")
 def unpublish_profile(student_id: str, dev: Device = Depends(auth.school_member)):
     with db.connect(dev.schools) as con:
+        auth.check_student_access(con, dev, student_id)
         con.execute("delete from published_profile where student_id = %s", (student_id,))
     return {"ok": True}
 
@@ -209,14 +212,17 @@ def send_guardian_otp(body: GuardianOtpIn, dev: Device = Depends(auth.school_mem
     chash = hashlib.sha256(f"{ghmac}|{code}".encode("utf-8")).hexdigest()
     exp = datetime.now(tz=timezone.utc) + timedelta(minutes=OTP_TTL_MIN)
     with db.connect(dev.schools) as con:
+        auth.check_student_access(con, dev, body.student_id)
         st = con.execute("select id, birth_year from student where id = %s", (body.student_id,)).fetchone()
         if not st:
             raise HTTPException(404, "Sync this student first")
         is_minor, _ = _is_minor(st.get("birth_year"))
         if is_minor and dev.role != "teacher":
             raise HTTPException(403, "For under-18 students, a teacher/facilitator phone must request guardian OTP")
-        accs = con.execute("select login_hash from account where student_id = %s and disabled_at is null",
-                           (body.student_id,)).fetchall()
+        # every account holding this profile: its first profile (account.student_id) or profiles 2-3 (account_student)
+        accs = con.execute("select login_hash from account where disabled_at is null and (student_id = %s or id in "
+                           "(select account_id from account_student where student_id = %s))",
+                           (body.student_id, body.student_id)).fetchall()
         if dev.account_id and dev.role == "student":
             accs = accs + con.execute("select login_hash from account where id = %s", (dev.account_id,)).fetchall()
         if any(hmac.compare_digest(a["login_hash"], ghmac) for a in accs):
@@ -239,6 +245,7 @@ def send_guardian_otp(body: GuardianOtpIn, dev: Device = Depends(auth.school_mem
 def verify_guardian_otp(body: GuardianOtpVerifyIn, dev: Device = Depends(auth.school_member)):
     now = datetime.now(tz=timezone.utc)
     with db.connect(dev.schools) as con:
+        auth.check_student_access(con, dev, body.student_id)
         row = con.execute("select * from guardian_otp where student_id = %s", (body.student_id,)).fetchone()
         if not row:
             raise HTTPException(404, "Request a guardian code first")

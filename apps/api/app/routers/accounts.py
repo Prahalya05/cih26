@@ -32,7 +32,6 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from .. import auth, db, settings
-from ..adapters import sms
 from ..auth import Device
 from ..adapters import brevo, sms
 from ..ratelimit import limit

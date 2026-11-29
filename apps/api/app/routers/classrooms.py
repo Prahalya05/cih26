@@ -347,11 +347,12 @@ def leave(dev: Device = Depends(auth.device)):
         _set_school(con, acc["id"], None, None)
         con.execute("update join_request set status = 'left', decided_at = now() "
                     "where student_account = %s and classroom_code = %s and status = 'approved'", (acc["id"], room["code"]))
-        if acc["student_id"]:
-            # Unclaimed again: the next class she joins takes the record over on her next sync,
+        mine = auth.linked_students(con, acc["id"]) | ({acc["student_id"]} if acc["student_id"] else set())
+        if mine:
+            # Unclaimed again (all her profiles, up to 3): the next class she joins takes them over on her next sync,
             # and her old online teacher's cohort no longer lists her.
-            con.execute("update student set school_id = null, facilitator_code = null where id = %s and school_id = %s",
-                        (acc["student_id"], room["school_id"]))
+            con.execute("update student set school_id = null, facilitator_code = null where id = any(%s) and school_id = %s",
+                        (sorted(mine), room["school_id"]))
         fresh = con.execute("select * from account where id = %s", (acc["id"],)).fetchone()
         return {"account": _public(fresh, con)}
 
