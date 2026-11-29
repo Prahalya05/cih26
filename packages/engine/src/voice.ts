@@ -52,3 +52,14 @@ export function summarizeVoiceCapabilities(opts: {
     anySpeechOut,
   };
 }
+
+/** Returns sorted unique language codes (e.g. ["en", "hi", "ta"]) covered in the audio manifest. */
+export function recordedLanguagesFromManifest(manifest: Record<string, string> | null | undefined): string[] {
+  if (!manifest) return [];
+  const langs = new Set<string>();
+  for (const key of Object.keys(manifest)) {
+    const [lang] = key.split("/");
+    if (lang) langs.add(lang);
+  }
+  return [...langs].sort();
+}

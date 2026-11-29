@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from "react";
 import type { Go } from "../App";
-import { Button, Card, Pill, Screen } from "../components/ui";
+import { Button, Card, Pill, Screen, SpeakButton } from "../components/ui";
 import { Icon } from "../components/Icon";
 import { useT, type StringKey } from "../lib/i18n";
 import { kb } from "../lib/kb";
@@ -13,7 +13,14 @@ import { emit } from "../lib/xray";
 
 const KINDS = ["internship", "apprenticeship", "job", "mentorship", "training"] as const;
 const STATUSES = ["seen", "shortlisted", "not_selected", "hired"] as const;
-const RIASEC_CODES = ["R", "I", "A", "S", "E", "C"] as const;
+const RIASEC_CARDS: { code: "R" | "I" | "A" | "S" | "E" | "C"; emoji: string }[] = [
+  { code: "R", emoji: "🛠️" },
+  { code: "I", emoji: "🔍" },
+  { code: "A", emoji: "🎨" },
+  { code: "S", emoji: "🤝" },
+  { code: "E", emoji: "📣" },
+  { code: "C", emoji: "📋" },
+];
 
 export interface Posting { id: string; opportunity: { id: string; kind: string; title: { en: string }; org: string; district?: string; stipend_inr_month?: number; needs: { id: string; level: number }[]; description_en?: string; riasec?: string }; by: string; mine: boolean; applications: number | null; created_at: string }
 interface Received { id: string; title: string; opportunity_id: string; status: string; message?: string; created_at: string; docs: Record<string, string>;
@@ -157,15 +164,20 @@ function PostForm({ onPosted }: { onPosted: () => void }) {
       </div>
       <textarea className={`${field} min-h-20 py-2`} placeholder={t("postDescription")} value={desc} onChange={(e) => setDesc(e.target.value)} />
       <div>
-        <p className="mb-1 text-sm font-bold">{t("postInterests")}</p>
-        <div className="flex flex-wrap gap-1.5">
-          {RIASEC_CODES.map((code) => {
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <p className="text-sm font-bold">{t("whoWouldEnjoy")}</p>
+          <SpeakButton text={`${t("whoWouldEnjoy")}. ${RIASEC_CARDS.map((c) => t(`riasec_${c.code}` as StringKey)).join(", ")}`} />
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {RIASEC_CARDS.map(({ code, emoji }) => {
             const on = riasec.includes(code);
+            const label = t(`riasec_${code}` as StringKey);
             return (
-              <button key={code} type="button"
+              <button key={code} type="button" aria-pressed={on} aria-label={label}
                 onClick={() => setRiasec((prev) => prev.includes(code) ? prev.filter((c) => c !== code) : prev.length < 3 ? [...prev, code] : prev)}
-                className={`rounded-full border px-2.5 py-1 text-xs font-bold ${on ? "border-brand bg-brand text-white" : "border-line"}`}>
-                {code} · {t(`riasec_${code}` as StringKey)}
+                className={`flex min-h-14 items-center gap-2 rounded-2xl border p-3 text-left transition ${on ? "border-brand bg-brand text-white" : "border-line bg-surface hover:border-accent"}`}>
+                <span className="text-2xl" aria-hidden>{emoji}</span>
+                <span className="text-sm font-extrabold leading-tight">{label}</span>
               </button>
             );
           })}

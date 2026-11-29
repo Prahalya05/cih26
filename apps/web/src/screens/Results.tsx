@@ -3,7 +3,7 @@ import type { SchemeResult } from "@disha/engine";
 import type { Go } from "../App";
 import { FactQuestionView } from "../components/FactQuestionView";
 import { Button, Pill, Screen, SpeakButton, useLive } from "../components/ui";
-import { FACT_QUESTIONS } from "../data/facts";
+import { FACT_QUESTIONS, missingFactLabels } from "../data/facts";
 import { addAction, db, isMinorStudent, patchStudent, type Action, type Student } from "../lib/db";
 import { useT } from "../lib/i18n";
 import { kb } from "../lib/kb";
@@ -261,7 +261,14 @@ function SubskillRow({ unitId, unit, canTest, onTest }: { unitId: string; unit?:
 
 function Strengths({ a }: { a: Analysis }) {
   const { t, pick } = useT();
-  if (!a.skills.length) return <p className="text-muted">—</p>;
+  if (!a.skills.length) {
+    return (
+      <section className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-4">
+        <h2 className="text-xl font-extrabold">{t("strengths")}</h2>
+        <p className="text-sm text-muted">{t("noSkillsAssessed")}</p>
+      </section>
+    );
+  }
   const summary = a.skills.slice(0, 5).map((s) => pick(kb.skills[s.id].name)).join(", ");
   return (
     <section className="flex flex-col gap-3">
@@ -611,6 +618,9 @@ function SchemeCard({ s, later, recommended }: { s: SchemeResult; later?: boolea
         <div className="flex-1">
           <h3 className="text-lg leading-tight font-semibold">{pick(s.name)}</h3>
           {later && s.eligible_if && <p className="text-sm font-medium text-warn">{t("afterJoining", { stage: t(`stage_${s.eligible_if.stage}` as Parameters<typeof t>[0]) })}</p>}
+          {s.status === "need_info" && s.missing_facts.length > 0 && (
+            <p className="text-xs font-medium text-warn">{t("needsFacts", { facts: missingFactLabels(s.missing_facts, pick).join(", ") })}</p>
+          )}
           {recommended && <Pill tone="good"><Icon name="star" className="size-3.5" />{t("recommended")}</Pill>}
         </div>
         <Icon name={open ? "chevronDown" : "chevron"} className="size-5 text-faint" />

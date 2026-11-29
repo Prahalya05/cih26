@@ -76,3 +76,19 @@ Set these in the Render service for `apps/api`:
 | `AUTH_SECRET` | Long random secret for HMACs |
 | `PII_KEY` | Dedicated long random secret for `student_private` encryption (required when `OTP_DEMO=0`) |
 | `OTP_DEMO` | `0` for real email/SMS OTP (`1` only for demos) |
+
+## 6. End-to-end claim test (`scripts/claim_test.py`)
+
+Run an automated claim test against the deployed Sepolia contracts through the API (requires Node + `snarkjs` + `apps/web/public/zk/claim.wasm` and `claim_final.zkey`):
+
+```bash
+python scripts/claim_test.py --api-url https://disha-pa6e.onrender.com --join-code <CLASS_CODE>
+# or with an existing device bearer token:
+python scripts/claim_test.py --api-url http://127.0.0.1:8000 --token <DEVICE_TOKEN>
+```
+
+It creates a test student meeting the milestone, issues a credential, generates a Groth16 proof, and verifies:
+1. Claiming to a wrong payout address returns `400 InvalidProof`.
+2. Claiming to the real payout address returns `200` with a Sepolia transaction hash.
+3. Replaying the same proof returns `400 AlreadyPaid`.
+4. On-chain `nullifierUsed(nullifier)` is `true` and the milestone `budget` decreased by `amount` (never printing private keys or tokens).

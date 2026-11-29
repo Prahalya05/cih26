@@ -2,9 +2,22 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { registerSW } from "virtual:pwa-register";
 import App from "./App";
+import { markSwUpdateAvailable, setApplySwUpdate } from "./lib/pwa";
 import "./index.css";
 
-registerSW({ immediate: true });
+const updateSW = registerSW({
+  immediate: true,
+  onNeedRefresh() {
+    markSwUpdateAvailable();
+  },
+  onRegisteredSW(_swUrl, registration) {
+    if (!registration) return;
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") void registration.update();
+    });
+  },
+});
+setApplySwUpdate(updateSW);
 
 // After a deploy, an open tab still runs the old build and asks for chunk names that no longer
 // exist (the new service worker has cleared them, the server never had them). Reload once to pick

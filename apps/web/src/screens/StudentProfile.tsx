@@ -31,13 +31,22 @@ export default function StudentProfile({ go, id }: { go: Go; id: string }) {
     void fetchDocs(id).then(setDocs);
     void call<{ teachers: typeof teachers }>("/v2/teachers").then((r) => { if (!isError(r)) setTeachers(r.teachers); });
   }, [id]);
-  if (!student) return null;
+  const isTeacher = account?.role === "teacher";
+  if (!student) {
+    return (
+      <Screen title={t("studentProfile")} onBack={() => go(isTeacher ? { name: "teacher" } : { name: "account" })}>
+        <Card className="flex flex-col gap-3">
+          <p className="text-sm text-muted">{t("noStudentProfileYet")}</p>
+          <Button onClick={() => go({ name: "new" })}>{t("newStudent")}</Button>
+        </Card>
+      </Screen>
+    );
+  }
   const a = analyse(student, actions, lang, profile);
   const age = ageOf(student);
   const units = Object.values(profile.units).filter((u) => u.n > 0).sort((x, y) => y.level - x.level || y.confidence - x.confidence);
   const riasec = Object.entries(a.persona.riasec ?? {}).filter(([, v]) => (v ?? 0) > 0).sort((x, y) => (y[1] ?? 0) - (x[1] ?? 0)).slice(0, 3);
   const verifiedDocs = Object.values(docs).filter((d) => d.status === "verified").length;
-  const isTeacher = account?.role === "teacher";
 
   return (
     <Screen title={t("studentProfile")} onBack={() => go(isTeacher ? { name: "teacher" } : { name: "account" })}>

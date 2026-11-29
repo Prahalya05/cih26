@@ -8,11 +8,14 @@ If apps/web/dist exists (after `npm run build`), the app itself is served at / a
 from __future__ import annotations
 
 import os
+import subprocess
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import db, settings
@@ -23,6 +26,7 @@ from .routers import accounts, classrooms, courses, proof, publish, see, trust, 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     settings.validate_pii_key()
+    db.log_db_target()
     db.pool()  # one pool, made before the first request instead of by whichever request comes first
     yield
     db.close_pool()
@@ -53,9 +57,43 @@ app.include_router(classrooms.router)
 app.include_router(classrooms.review)
 
 
+_STARTED_AT = datetime.now(tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _build_info() -> dict[str, str]:
+    sha = (os.getenv("RENDER_GIT_COMMIT") or os.getenv("GIT_COMMIT") or "").strip()[:7]
+    if not sha:
+        try:
+            sha = subprocess.check_output(
+                ["git", "rev-parse", "--short", "HEAD"],
+                cwd=Path(__file__).resolve().parents[3],
+                stderr=subprocess.DEVNULL,
+                text=True,
+                timeout=2,
+            ).strip()
+        except Exception:
+            sha = ""
+    build_time = os.getenv("BUILD_TIME", "").strip()
+    if not build_time:
+        dist_index = WEB_DIST / "index.html"
+        if dist_index.exists():
+            build_time = datetime.fromtimestamp(dist_index.stat().st_mtime, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {"commit": sha or "dev", "build_time": build_time or _STARTED_AT}
+
+
 @app.get("/health")
 def health():
-    return {"ok": True, "ai": "gemini" if gemini.enabled() else "keywords"}
+    return {"ok": True, "ai": "gemini" if gemini.enabled() else "keywords", **_build_info()}
+
+
+@app.get("/health/db")
+def health_db():
+    try:
+        with db.connect() as con:
+            con.execute("select 1").fetchone()
+        return {"ok": True}
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": type(e).__name__}, status_code=503)
 
 
 class _WebFiles(StaticFiles):
@@ -64,6 +102,11 @@ class _WebFiles(StaticFiles):
     points at chunk names the new deploy no longer has."""
 
     async def get_response(self, path, scope):
+        norm = path.replace("\\", "/").strip("/")
+        if norm == "admin":
+            response = await super().get_response("index.html", scope)
+            response.headers["Cache-Control"] = "no-cache"
+            return response
         response = await super().get_response(path, scope)
         if path.replace("\\", "/").startswith("assets/") and response.status_code == 200:
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"

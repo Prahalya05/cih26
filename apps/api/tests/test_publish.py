@@ -217,3 +217,79 @@ def test_partner_verification_pending_403_and_minor_guardian_consent(pg, monkeyp
     with db.connect() as con:
         views = con.execute("select views from published_profile_views where slug = %s", (ok_slug,)).fetchone()["views"]
     assert views == 2
+
+
+def test_partner_admin_approval_audit_email_postings_and_rejected_signin(pg, monkeypatch):
+    import httpx
+    from fastapi.testclient import TestClient
+    from app import auth, db, settings
+    from app.adapters import brevo
+    from app.main import app
+    from app.routers.accounts import login_hash
+
+    monkeypatch.setattr(settings, "ADMIN_TOKEN", "adm-secret")
+    monkeypatch.setattr(settings, "BREVO_API_KEY", "brevo-key")
+    monkeypatch.setattr(settings, "MAIL_FROM", "team@example.org")
+    sent_emails = []
+
+    def fake_brevo(url, json=None, headers=None, timeout=None):
+        sent_emails.append((url, json, headers))
+        return httpx.Response(201, json={"messageId": "m_partner"}, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(brevo.httpx, "post", fake_brevo)
+
+    api = TestClient(app)
+    tok = auth.new_token()
+    with db.connect() as con:
+        con.execute(
+            "insert into account(id, role, name, org, login_kind, login_hash, login_masked, privacy_ok_at) values "
+            "('acc_emp1', 'employer', 'Ravi', 'Textile Mill', 'email', %s, 'r•••@mill.in', now())",
+            (login_hash("ravi@mill.in"),),
+        )
+        con.execute(
+            "insert into device(id, role, account_id, token_hash) values ('dev_emp1', 'employer', 'acc_emp1', %s)",
+            (auth.hash_token(tok),),
+        )
+    emp_hdr = {"Authorization": f"Bearer {tok}"}
+
+    # Pending employer is blocked from both partner profiles and postings
+    assert api.get("/v2/partners/profiles", headers=emp_hdr).status_code == 403
+    post_payload = {"kind": "job", "title": "Tailor", "org": "Textile Mill", "needs": []}
+    assert api.post("/v2/postings", json=post_payload, headers=emp_hdr).status_code == 403
+
+    # Admin routes require ADMIN_TOKEN
+    assert api.get("/v2/admin/partners").status_code in (401, 403)
+    assert api.patch("/v2/admin/partners/acc_emp1", json={"status": "approved"}).status_code in (401, 403)
+
+    # Admin lists pending partners and approves with actor, reason, and notification email
+    listed = api.get("/v2/admin/partners", headers={"x-admin-token": "adm-secret"})
+    assert listed.status_code == 200 and any(p["id"] == "acc_emp1" for p in listed.json()["partners"])
+
+    app_res = api.patch(
+        "/v2/admin/partners/acc_emp1",
+        json={"status": "approved", "actor": "asha", "reason": "GST verified", "notify_email": "ravi@mill.in"},
+        headers={"x-admin-token": "adm-secret"},
+    )
+    assert app_res.status_code == 200, app_res.text
+    body = app_res.json()
+    assert body["org_status"] == "approved" and body["email_sent"] is True
+    assert body["audit"]["actor"] == "asha" and body["audit"]["reason"] == "GST verified"
+    assert len(sent_emails) == 1 and sent_emails[0][1]["to"] == [{"email": "ravi@mill.in"}]
+
+    # Approved employer can browse profiles and post opportunities
+    assert api.get("/v2/partners/profiles", headers=emp_hdr).status_code == 200
+    assert api.post("/v2/postings", json=post_payload, headers=emp_hdr).status_code == 200
+
+    # Rejected partner cannot sign in
+    rej = api.patch(
+        "/v2/admin/partners/acc_emp1",
+        json={"status": "rejected", "actor": "asha", "reason": "Duplicate org"},
+        headers={"x-admin-token": "adm-secret"},
+    )
+    assert rej.status_code == 200 and rej.json()["org_status"] == "rejected"
+    otp = api.post("/v2/auth/otp", json={"login": "ravi@mill.in"}).json()
+    code = otp.get("demo_code") or sent_emails[-1][1]["subject"].split(": ")[1]
+    sign_in_res = api.post("/v2/auth/verify", json={
+        "login": "ravi@mill.in", "code": code, "device_id": "dev_emp1", "role": "employer",
+    })
+    assert sign_in_res.status_code == 403

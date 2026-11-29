@@ -5,6 +5,7 @@ import type { Go } from "../App";
 import { Button, Card, Pill, Screen } from "../components/ui";
 import { Icon } from "../components/Icon";
 import { LangContext, useT, type StringKey } from "../lib/i18n";
+import { formatBuildLabel } from "../lib/buildInfo";
 import { call, linkSchoolCode, signOut, useAccount } from "../lib/auth";
 import { PrivacyNotice } from "./SignIn";
 
@@ -84,6 +85,7 @@ export default function Account({ go }: { go: Go }) {
 
       <nav className="flex flex-col divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
         <Row icon="speaker" label={t("voiceSettings")} onClick={() => go({ name: "voiceSettings" })} />
+        <Row icon="scan" label={t("deviceCheck")} onClick={() => go({ name: "deviceCheck" })} />
         {account.role === "student" && account.student_id && <Row icon="users" label={t("myProfile")} onClick={() => go({ name: "studentProfile", id: account.student_id! })} />}
         {account.role === "teacher" && <Row icon="teacher" label={t("myTeacherProfile")} onClick={() => go({ name: "teacherProfile" })} />}
         {account.role === "teacher" && <Row icon="users" label={t("onlineClassrooms")} onClick={() => go({ name: "classrooms" })} />}
@@ -108,6 +110,9 @@ export default function Account({ go }: { go: Go }) {
             }}><Icon name="trash" className="size-5" />{t("deleteAccountNow")}</Button>
           </Card>
         )}
+      <p className="pt-2 text-center font-mono text-xs text-faint">
+        {t("buildLabel")}: {formatBuildLabel()}
+      </p>
     </Screen>
   );
 }

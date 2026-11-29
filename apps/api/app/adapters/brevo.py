@@ -41,3 +41,27 @@ def send_code(to: str, code: str, minutes: int) -> bool:
         log.warning("Email sign-in code not sent: %s", type(e).__name__)
         return False
     return True
+
+
+def send_partner_approved(to: str, org: str | None = None) -> bool:
+    """Notify an approved employer or funder via Brevo HTTPS API (never logs the address)."""
+    if not configured() or not to or "@" not in to:
+        return False
+    org_label = org.strip() if org else "your organisation"
+    body = {
+        "sender": {"email": settings.MAIL_FROM, "name": "Disha"},
+        "to": [{"email": to.strip()}],
+        "subject": "Disha partner account approved",
+        "textContent": (
+            f"Hello,\n\nYour Disha partner account for {org_label} has been approved. "
+            "You can now sign in to browse verified profiles and post opportunities.\n\n— Disha"
+        ),
+    }
+    try:
+        r = httpx.post(API, json=body, headers={"api-key": settings.BREVO_API_KEY, "accept": "application/json"},
+                       timeout=10)
+        r.raise_for_status()
+    except httpx.HTTPError as e:
+        log.warning("Partner approval email not sent: %s", type(e).__name__)
+        return False
+    return True

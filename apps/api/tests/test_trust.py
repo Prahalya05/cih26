@@ -26,11 +26,13 @@ def token(api, login, device, **extra):
 
 
 @pytest.fixture()
-def people(api):
+def people(api, pg):
     s = token(api, "9000000010", "ph_s", role="student", name="Meena", join_code="CLS-T")
     t = token(api, "t@school.in", "ph_t", role="teacher", name="Ravi", join_code="TCH-T")
     e = token(api, "hr@shop.in", "ph_e", role="employer", name="Shop HR", org="Shop")
     f = token(api, "f@fund.org", "ph_f", role="funder", name="Fund", org="Fund")
+    with psycopg.connect(pg, autocommit=True) as con:
+        con.execute("update account set org_status = 'approved' where role in ('employer', 'funder')")
     r = api.post("/v2/sync", headers=s, json={"device_id": "ph_s", "students": [{"id": "stu1", "name": "Meena K", "consent": CONSENT}]})
     assert r.status_code == 200, r.text
     return {"s": s, "t": t, "e": e, "f": f}

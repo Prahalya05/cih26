@@ -530,3 +530,20 @@ To regenerate the rules document after changing a rule: `node scripts/gen_decisi
 | Camera does not start | Page must be HTTPS or localhost; allow camera permission |
 | pytest wipes a database | DATABASE_URL pointed at the wrong database: never run tests after loading .env.supabase |
 | Build fails on Render | Read the build log; run `docker build -t disha .` locally |
+| Device shows an old version after deploy | See below: **Force-refreshing the app on Render** |
+
+### Partner verification (`/admin`)
+
+1. Open `https://disha-pa6e.onrender.com/admin` (or `http://localhost:5173/admin` locally).
+2. Enter your `ADMIN_TOKEN` (kept in memory only; never saved in browser storage) and your reviewer name, then click **Load partners**.
+3. Review pending employer and funder accounts, enter a reason (saved to `partner_audit`) and an optional approval email (sent via Brevo when `BREVO_API_KEY` and `MAIL_FROM` are set), then click **Approve** or **Reject**.
+   - Pending partners get `403` on `/v2/partners/profiles` and `POST /v2/postings`.
+   - Rejected partners are blocked (`403`) on `/v2/auth/verify`.
+
+### Force-refreshing the app on Render
+
+1. **Confirm which build is live on Render:** open `https://disha-pa6e.onrender.com/health` and check `commit` and `build_time`. Inside the app, open **Account** and check the **Build** line in the footer.
+2. **Normal user refresh:** Disha's service worker checks for updates on page load and when a tab returns to the foreground (`visibilitychange`). When a new deploy is ready, a top banner (**"New version available, tap to refresh"**) appears; tapping it activates the new service worker and reloads.
+3. **If a device is still stuck on an old cached shell:**
+   - **Render side:** in the Render dashboard → service `disha` → **Manual Deploy** → **Clear build cache & deploy** (rebuilds the Vite bundle and Docker image from scratch).
+   - **Browser / phone side (Chrome / Android):** open DevTools or **Site settings → Storage → Clear & reset** (or `Application → Service Workers → Unregister` + `Clear site data`), then hard-reload (`Ctrl+Shift+R`). Note: clearing site data wipes unsynced offline IndexedDB data, so sync first if needed.
