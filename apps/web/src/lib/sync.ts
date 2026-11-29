@@ -5,7 +5,7 @@ import { db, deleteStudent, hasScope, type Action, type Experience, type SkillCl
 import { deviceId } from "./events";
 import { refreshSkillState } from "./skills";
 import { apiFetch } from "./api";
-import { currentAccount } from "./auth";
+import { currentAccount, profileIds, type Account } from "./auth";
 
 
 export const isOnline = () => navigator.onLine;
@@ -18,14 +18,28 @@ async function canSync(): Promise<boolean> {
   return !!a && !!a.school_id && (a.role === "student" || a.role === "teacher");
 }
 
+/** Which phone profiles a signed-in student account may sync: her linked profiles, plus new ones while she has
+ *  room (up to student_profiles_max, 3 by default). The server links a new profile the first time it syncs.
+ *  Teachers and phones without a student account keep every profile. */
+function mayShare(acc: Account | null, students: Student[]): (s: Student) => boolean {
+  if (acc?.role !== "student" || !acc.student_id) return () => true;
+  const mine = new Set(profileIds(acc));
+  const room = Math.max(0, (acc.student_profiles_max ?? 3) - mine.size);
+  // ids sort by creation time, so the oldest new profiles get the free places
+  const fresh = students.map((s) => s.id).filter((id) => !mine.has(id)).sort().slice(0, room);
+  const ok = new Set([...mine, ...fresh]);
+  return (s) => ok.has(s.id);
+}
+
 export async function syncNow(): Promise<boolean> {
   if (!isOnline() || !(await canSync())) return false;
   await flushErasures();
   const acc = await currentAccount();
   // Demo (made-up) students never leave the phone; nor does anyone whose consent is missing or withdrawn.
-  // A signed-in student only ever syncs her own profile.
-  const shared = (await db.students.toArray()).filter((s) => !s.simulated && hasScope(s, "assess")
-    && (acc?.role !== "student" || !acc.student_id || s.id === acc.student_id));
+  // A signed-in student only ever syncs her own profiles (up to 3 on one account).
+  const all = (await db.students.toArray()).filter((s) => !s.simulated);
+  const ok = mayShare(acc, all);
+  const shared = all.filter((s) => hasScope(s, "assess") && ok(s));
   const sharedIds = new Set(shared.map((s) => s.id));
   const students = shared.filter((s) => !s.synced_at || s.updated_at > s.synced_at);
   const actions = (await db.actions.where("synced").equals(0).toArray()).filter((a) => sharedIds.has(a.student_id));
@@ -79,8 +93,9 @@ export async function syncEvents(): Promise<boolean> {
   const acc = await currentAccount();
   // Students with withdrawn consent are still sent (so the server records the withdrawal), but none of
   // their events go up and the server sends nothing back for them.
-  const real = (await db.students.toArray()).filter((s) => !s.simulated && s.consent
-    && (acc?.role !== "student" || !acc.student_id || s.id === acc.student_id));
+  const all = (await db.students.toArray()).filter((s) => !s.simulated);
+  const ok = mayShare(acc, all);
+  const real = all.filter((s) => s.consent && ok(s));
   const studentIds = real.filter((s) => hasScope(s, "assess")).map((s) => s.id);
   const pending = (await db.events.where("synced").equals(0).sortBy("id")).filter((e) => studentIds.includes(e.student_id));
   const myRater = `rater_${device}`;
