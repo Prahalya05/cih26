@@ -144,7 +144,7 @@ export default function Teacher({ go }: { go: Go }) {
           else setCode("");
         }}
       />
-      <div className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm">
+      <div className="flex items-center justify-between gap-2 rounded-xl border border-line/70 bg-surface px-3 py-2 text-sm shadow-card">
         <span className="font-bold text-brand">
           {isOnlineRoom ? t("onlineClassroomTag", { code }) : t("schoolClassTag", { code })}
           {!isOnlineRoom && account?.school_name ? ` · ${account.school_name}` : ""}
@@ -187,7 +187,8 @@ function WorkQueue({ students }: { students: Student[] }) {
   const { t } = useT();
   const queue = useLive(() => samplesToConfirm(students.map((s) => s.id)), [students], [] as StoredEvent[]);
   const auto = useLive(() => autoConfirmed(students.map((s) => s.id)), [students], [] as StoredEvent[]);
-  if (!queue.length && !auto.length) return null;
+  if (!students.length) return null;
+  const hasTrust = queue.some((e) => !!e.payload.trust);
   return (
     <section className="flex flex-col gap-3">
       {auto.length > 0 && (
@@ -197,7 +198,24 @@ function WorkQueue({ students }: { students: Student[] }) {
           <div className="mt-2 flex flex-col gap-2">{auto.map((e) => <SampleCard key={e.id} sample={e} student={students.find((s) => s.id === e.student_id)} />)}</div>
         </details>
       )}
-      <h2 className="flex items-center gap-2 text-xl font-extrabold"><Icon name="camera" className="size-5 text-accent-dark" />{t("workToCheck")} <span className="font-mono text-base text-muted">{queue.length}</span></h2>
+      <h2 className="flex items-center gap-2 text-xl font-extrabold">
+        <Icon name="camera" className="size-5 text-accent-dark" />{t("workToCheck")}
+        <span className={`inline-flex min-w-7 items-center justify-center rounded-full px-2 py-0.5 text-sm font-extrabold tabular-nums ${queue.length ? "bg-sun text-white shadow-button" : "bg-line text-muted"}`}>{queue.length}</span>
+      </h2>
+      {!queue.length && (
+        <p className="flex items-center gap-2 rounded-2xl border border-good/30 bg-good-soft p-3 text-sm font-semibold text-good">
+          <Icon name="check" className="size-5 shrink-0" />{t("allCaughtUp")}
+        </p>
+      )}
+      {/* what the trust colours on video cards mean (a fixed rule over warnings while filming, not the skill score) */}
+      {hasTrust && (
+        <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+          <Icon name="shield" className="size-3.5" />{t("trustLegend")}:
+          <Pill tone="good">80+ {t("trust_high")}</Pill>
+          <Pill tone="sun">50–79 {t("trust_medium")}</Pill>
+          <Pill tone="bad">&lt;50 {t("trust_low")}</Pill>
+        </p>
+      )}
       {queue.map((e) => <SampleCard key={e.id} sample={e} student={students.find((s) => s.id === e.student_id)} />)}
     </section>
   );
@@ -225,7 +243,7 @@ function SampleCard({ sample, student }: { sample: StoredEvent; student?: Studen
       payload: { scores } });
   };
   return (
-    <article className="rounded-2xl bg-surface p-4 border border-line">
+    <article className="pop rounded-2xl border border-line/70 border-l-4 border-l-sun bg-surface p-4 shadow-card">
       <p className="font-semibold">{student?.avatar} {student?.name} · {pick(rubric.name)}</p>
       {url && media?.blob.type.startsWith("video/")
         ? <video ref={player} src={url} controls playsInline className="mt-2 max-h-56 w-full rounded-xl bg-black" />
@@ -406,8 +424,8 @@ function SystemChecks({ sample }: { sample: StoredEvent }) {
 
 function Stat({ value, label }: { value: number; label: string }) {
   return (
-    <div className="rounded-xl bg-surface p-3 border border-line">
-      <p className="text-2xl font-extrabold">{value}</p>
+    <div className="rounded-xl border border-line/70 bg-surface p-3 shadow-card">
+      <p className="text-2xl font-extrabold text-brand tabular-nums">{value}</p>
       <p className="text-xs text-muted">{label}</p>
     </div>
   );
@@ -424,7 +442,7 @@ function StudentRow({ s, a, profile, strong, open, onToggle, go }: { s: Student;
   const recommendedCareers = new Set(a.recommendations.map((r) => r.payload.occupation_id));
 
   return (
-    <article className={`rounded-2xl bg-surface border border-line ${strong ? "ring-2 ring-sun" : ""}`}>
+    <article className={`rounded-2xl border border-line/70 bg-surface shadow-card transition-shadow hover:shadow-lift ${strong ? "ring-2 ring-sun" : ""}`}>
       <button onClick={onToggle} className="flex w-full items-center gap-3 p-4 text-left" aria-expanded={open}>
         <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-paper text-3xl">{s.avatar}</span>
         <div className="min-w-0 flex-1">

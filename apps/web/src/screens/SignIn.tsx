@@ -4,7 +4,7 @@
 // code on the server, never from this screen.
 
 import { useState } from "react";
-import { Button, Screen, SpeakButton } from "../components/ui";
+import { Button, Screen, SpeakButton, Spinner } from "../components/ui";
 import { Icon } from "../components/Icon";
 import { useT, type StringKey } from "../lib/i18n";
 import { requestOtp, roleMismatchFromOtp, verifyOtp, type AccountRole, type OtpSent } from "../lib/auth";
@@ -89,8 +89,8 @@ export default function SignIn({ onExplore }: { onExplore: () => void }) {
         <div className="grid grid-cols-2 gap-2.5">
           {ROLES.map((r) => (
             <button key={r.role} onClick={() => setRole(r.role)}
-              className="flex flex-col items-start gap-1 rounded-2xl border border-line bg-surface p-4 text-left transition hover:border-accent active:scale-[0.98]">
-              <span className="text-4xl" aria-hidden>{r.emoji}</span>
+              className="press group flex flex-col items-start gap-1.5 rounded-2xl border border-line/70 bg-surface p-4 text-left shadow-card hover:border-accent hover:shadow-lift">
+              <span className="flex size-14 items-center justify-center rounded-2xl bg-brand-soft text-4xl transition group-hover:scale-105" aria-hidden>{r.emoji}</span>
               <span className="text-base font-extrabold">{t(r.label)}</span>
               <span className="text-xs leading-snug text-muted">{t(r.hint)}</span>
             </button>
@@ -136,7 +136,7 @@ export default function SignIn({ onExplore }: { onExplore: () => void }) {
               </div>
             </div>
           ) : (
-            <Button disabled={!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(login.trim()) || busy} onClick={() => void ask()}>{busy ? "…" : t("getCode")} <Icon name="next" className="size-5" /></Button>
+            <Button disabled={!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(login.trim()) || busy} onClick={() => void ask()}>{busy ? <Spinner /> : t("getCode")} <Icon name="next" className="size-5" /></Button>
           )}
           <p className="flex items-start gap-2 text-xs text-muted"><Icon name="lock" className="mt-0.5 size-4 shrink-0" />{t("loginPrivacyNote")}</p>
         </>
@@ -144,7 +144,9 @@ export default function SignIn({ onExplore }: { onExplore: () => void }) {
 
       {sent && (
         <>
-          <p className="text-muted">{t("codeSentTo", { to: sent.sent_to, min: sent.minutes })}</p>
+          <p className="pop flex items-start gap-2 rounded-xl border border-good/30 bg-good-soft p-3 text-sm font-medium text-good">
+            <Icon name="send" className="mt-0.5 size-4 shrink-0" />{t("codeSentTo", { to: sent.sent_to, min: sent.minutes })}
+          </p>
           {sent.demo_code && (
             <div className="flex items-center gap-3 rounded-xl border border-dashed border-accent bg-brand-soft p-3">
               <Icon name="info" className="size-5 shrink-0 text-accent-dark" />
@@ -155,7 +157,7 @@ export default function SignIn({ onExplore }: { onExplore: () => void }) {
           <label className="flex flex-col gap-1">
             <span className="font-semibold">{t("enterCode")}</span>
             <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code"
-              placeholder="••••••" className="min-h-14 rounded-xl border border-line bg-surface px-4 text-center font-mono text-2xl tracking-[0.5em]" />
+              placeholder="••••••" className="min-h-16 rounded-2xl border-2 border-line bg-surface px-4 text-center font-mono text-3xl font-bold tracking-[0.5em] shadow-card" />
           </label>
 
           {sent.new_account && (
@@ -210,7 +212,7 @@ export default function SignIn({ onExplore }: { onExplore: () => void }) {
           )}
 
           <Button disabled={code.length !== 6 || busy || (sent.new_account && (!name.trim() || !privacyOk || ((role === "student" || role === "teacher") && mode === "school" && !joinCode.trim())))}
-            onClick={() => void verify()}>{busy ? "…" : t("signInButton")} <Icon name="check" className="size-5" /></Button>
+            onClick={() => void verify()}>{busy ? <Spinner /> : t("signInButton")} <Icon name="check" className="size-5" /></Button>
           <button onClick={() => void ask()} className="text-sm font-bold text-accent-dark">{t("resendCode")}</button>
         </>
       )}

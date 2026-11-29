@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from "react";
 import type { Go } from "../App";
-import { Card, Pill, Screen } from "../components/ui";
+import { Card, Pill, Screen, Spinner } from "../components/ui";
 import { Icon } from "../components/Icon";
 import { WhyButton } from "../components/WhyFlow";
 import { useT, type StringKey } from "../lib/i18n";
@@ -58,7 +58,7 @@ export default function Docs({ go, id }: { go: Go; id: string }) {
                 <Pill tone={status === "verified" ? "good" : status === "uploaded" ? "sun" : status === "rejected" ? "bad" : "neutral"}>{t(`docStatus_${status}` as StringKey)}</Pill>
               </div>
               <label className={`inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-sm font-bold ${status === "verified" ? "border border-line" : "bg-brand text-white"}`}>
-                <Icon name="camera" className="size-4" />{busy === kind ? "…" : status === "missing" ? t("addPhotoOrPdf") : t("retake")}
+                <Icon name="camera" className="size-4" />{busy === kind ? <Spinner /> : status === "missing" ? t("addPhotoOrPdf") : t("retake")}
                 <input type="file" accept="image/*,application/pdf" className="hidden" disabled={!!busy}
                   onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(kind, f); e.target.value = ""; }} />
               </label>

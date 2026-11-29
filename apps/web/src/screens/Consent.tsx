@@ -33,7 +33,8 @@ export default function Consent({ go, id }: { go: Go; id: string }) {
   if (!student) return null;
   const minor = isMinorStudent(student);
   const by: ConsentMethod = minor && method === "self_18plus" ? "paper_form" : method;
-  const methods: ConsentMethod[] = minor ? ["paper_form", "otp"] : ["paper_form", "otp", "self_18plus"];
+  // The parent phone code (otp) is hidden: Disha does not send SMS for now. The paper form and "18 or over" remain.
+  const methods: ConsentMethod[] = minor ? ["paper_form"] : ["paper_form", "self_18plus"];
 
   const toggle = (s: Scope) => setExtra((cur) => {
     const next = new Set(cur);
