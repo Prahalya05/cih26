@@ -288,7 +288,8 @@ def test_partner_admin_approval_audit_email_postings_and_rejected_signin(pg, mon
     )
     assert rej.status_code == 200 and rej.json()["org_status"] == "rejected"
     otp = api.post("/v2/auth/otp", json={"login": "ravi@mill.in"}).json()
+    code = otp.get("demo_code") or sent_emails[-1][1]["subject"].split(": ")[1]
     sign_in_res = api.post("/v2/auth/verify", json={
-        "login": "ravi@mill.in", "code": otp["demo_code"], "device_id": "dev_emp1", "role": "employer",
+        "login": "ravi@mill.in", "code": code, "device_id": "dev_emp1", "role": "employer",
     })
     assert sign_in_res.status_code == 403

@@ -69,7 +69,7 @@ def pool() -> ConnectionPool:
             _url = settings.DATABASE_URL
             _pool = ConnectionPool(
                 _url, min_size=1, max_size=settings.DB_POOL_MAX, kwargs={"row_factory": dict_row},
-                configure=_configure, check=_CHECK_CONN,
+                configure=_configure, check=getattr(ConnectionPool, "check_connection", _CHECK_CONN),
                 max_idle=300, max_lifetime=1800, open=True, timeout=settings.DB_POOL_TIMEOUT,
             )
             if old is not None:
