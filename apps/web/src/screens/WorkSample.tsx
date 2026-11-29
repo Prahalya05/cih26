@@ -14,6 +14,8 @@ import { VideoRules } from "../components/VideoRules";
 import { addPart, beginParts, clearParts, joinParts, leftover, type PartsMeta } from "../lib/longParts";
 import { emit } from "../lib/xray";
 import { Icon } from "../components/Icon";
+import { PhotoCamera } from "../components/PhotoCamera";
+import { PHOTO_ACCEPT, isPhoto, isTouchPhone } from "../lib/photoTypes";
 
 type Stage = "ready" | "rules" | "identity" | "camera" | "filming" | "blurring" | "saving" | "scoring" | "scored" | "waiting";
 
@@ -31,6 +33,8 @@ export default function WorkSample({ go, id, rubric: rubricId }: { go: Go; id: s
   const [process, setProcess] = useState<Process | null>(null);
   const [cameraError, setCameraError] = useState(false);
   const [uploadError, setUploadError] = useState(false);
+  const [photoError, setPhotoError] = useState<"notAPhoto" | "photoUnreadable" | null>(null);
+  const [webcam, setWebcam] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [live, setLive] = useState<LiveStatus | null>(null);
   const [warnings, setWarnings] = useState<VideoFlag[]>([]);
@@ -73,9 +77,21 @@ export default function WorkSample({ go, id, rubric: rubricId }: { go: Go; id: s
   };
 
   const onPhoto = async (file: File | undefined) => {
+    setWebcam(false);
+    setPhotoError(null);
     if (!file) return;
+    // the file picker can be switched to "All files", so a .txt or .pdf could still arrive here
+    if (!isPhoto(file)) { setPhotoError("notAPhoto"); return; }
     setStage("saving");
-    const photo = await compressImage(file);
+    let photo: Blob;
+    try {
+      photo = await compressImage(file);
+    } catch {
+      // e.g. HEIC or TIFF on a browser that can't read them
+      setPhotoError("photoUnreadable");
+      setStage("ready");
+      return;
+    }
     setPreview(URL.createObjectURL(photo));
     await score(await saveSample(id, rubric, photo));
   };
@@ -287,13 +303,18 @@ export default function WorkSample({ go, id, rubric: rubricId }: { go: Go; id: s
           {/* The checklist says what proof fits the skill: a photo of the result, a video of the process, or either. */}
           {(rubric as { media?: string }).media !== "video" && (
             <>
-              <label className={`flex min-h-13 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-base font-bold text-white ${photosAllowed ? "cursor-pointer" : "pointer-events-none opacity-40"}`}>
-                <Icon name="camera" className="size-5" />{t("takePhoto")}
-                <input type="file" accept="image/*" capture="environment" className="hidden" disabled={!photosAllowed} onChange={(e) => void onPhoto(e.target.files?.[0])} />
-              </label>
+              {/* Phone: its own camera app opens. Laptop: browsers ignore `capture`, so open the webcam in the page. */}
+              {isTouchPhone() ? (
+                <label className={`flex min-h-13 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-base font-bold text-white ${photosAllowed ? "cursor-pointer" : "pointer-events-none opacity-40"}`}>
+                  <Icon name="camera" className="size-5" />{t("takePhoto")}
+                  <input type="file" accept="image/*" capture="environment" className="hidden" disabled={!photosAllowed} onChange={(e) => { void onPhoto(e.target.files?.[0]); e.target.value = ""; }} />
+                </label>
+              ) : (
+                <Button disabled={!photosAllowed} onClick={() => { setPhotoError(null); setWebcam(true); }}><Icon name="camera" className="size-5" />{t("takePhoto")}</Button>
+              )}
               <label className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line px-5 text-sm font-bold ${photosAllowed ? "cursor-pointer" : "pointer-events-none opacity-40"}`}>
                 <Icon name="layers" className="size-4" />{t("choosePhoto")}
-                <input type="file" accept="image/*" className="hidden" disabled={!photosAllowed} onChange={(e) => void onPhoto(e.target.files?.[0])} />
+                <input type="file" accept={PHOTO_ACCEPT} className="hidden" disabled={!photosAllowed} onChange={(e) => { void onPhoto(e.target.files?.[0]); e.target.value = ""; }} />
               </label>
             </>
           )}
@@ -304,6 +325,8 @@ export default function WorkSample({ go, id, rubric: rubricId }: { go: Go; id: s
             </>
           )}
           {cameraError && <p className="rounded-xl bg-sun-soft p-3 text-warn">{t("cameraUnavailable")}</p>}
+          {photoError && <p className="rounded-xl bg-sun-soft p-3 text-warn">{t(photoError)}</p>}
+          {webcam && <PhotoCamera onPhoto={(f) => void onPhoto(f)} onClose={() => setWebcam(false)} />}
           {uploadError && <p className="rounded-xl bg-sun-soft p-3 text-warn">{t("videoUnusable")}</p>}
         </div>
       )}

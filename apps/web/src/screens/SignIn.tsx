@@ -1,4 +1,4 @@
-// Sign in with a phone number or email and a one-time code. One screen for every role: student, teacher, donor,
+// Sign in with an email and a one-time code (phone codes are off for now; the server still supports them). One screen for every role: student, teacher, donor,
 // employer/customer. New people also give their name, their school's code (students, teachers) or organisation
 // (donors, employers), and agree to the privacy notice. The role of a student or teacher comes from the school's
 // code on the server, never from this screen.
@@ -114,8 +114,8 @@ export default function SignIn({ onExplore }: { onExplore: () => void }) {
           <p className="text-muted">{t("signInHint")}</p>
           <label className="flex flex-col gap-1">
             <span className="font-semibold">{t("phoneOrEmail")}</span>
-            <input value={login} onChange={(e) => { setLogin(e.target.value); if (mismatch) setMismatch(null); }} inputMode="email" autoComplete="username"
-              placeholder="98765 43210 / name@mail.com" className="min-h-14 rounded-xl border border-line bg-surface px-4 text-lg" />
+            <input value={login} onChange={(e) => { setLogin(e.target.value); if (mismatch) setMismatch(null); }} type="email" inputMode="email" autoComplete="email"
+              placeholder="name@mail.com" className="min-h-14 rounded-xl border border-line bg-surface px-4 text-lg" />
           </label>
           {mismatch && knownInfo ? (
             <div role="alert" className="flex flex-col gap-3 rounded-2xl border border-bad/30 bg-bad-soft p-4">
@@ -136,7 +136,7 @@ export default function SignIn({ onExplore }: { onExplore: () => void }) {
               </div>
             </div>
           ) : (
-            <Button disabled={login.trim().length < 5 || busy} onClick={() => void ask()}>{busy ? "…" : t("getCode")} <Icon name="next" className="size-5" /></Button>
+            <Button disabled={!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(login.trim()) || busy} onClick={() => void ask()}>{busy ? "…" : t("getCode")} <Icon name="next" className="size-5" /></Button>
           )}
           <p className="flex items-start gap-2 text-xs text-muted"><Icon name="lock" className="mt-0.5 size-4 shrink-0" />{t("loginPrivacyNote")}</p>
         </>
