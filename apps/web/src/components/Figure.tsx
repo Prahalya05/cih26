@@ -28,7 +28,7 @@ function Gears({ spec }: { spec: Extract<FigureSpec, { type: "gears" }> }) {
   const height = Math.max(...spec.sizes) * 2 + 2 * pad + 18;
   const cy = pad + Math.max(...spec.sizes);
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="mx-auto w-full max-w-sm" role="img" aria-label="gears">
+    <svg viewBox={`0 0 ${width} ${height}`} className="figure-bg mx-auto w-full max-w-sm" role="img" aria-label="gears">
       {spec.sizes.map((r, i) => (
         <g key={i}>
           <circle cx={xs[i]} cy={cy} r={r} fill={i === 0 ? SOFT : "#fff"} stroke={INK} strokeWidth={4}
@@ -63,7 +63,7 @@ function Lever({ spec }: { spec: Extract<FigureSpec, { type: "lever" }> }) {
     );
   };
   return (
-    <svg viewBox="0 0 300 112" className="mx-auto w-full max-w-sm" role="img" aria-label="seesaw">
+    <svg viewBox="0 0 300 112" className="figure-bg mx-auto w-full max-w-sm" role="img" aria-label="seesaw">
       <rect x={mid - 4 * unit - 10} y={plankY} width={8 * unit + 20} height={7} rx={3} fill="#a8a29e" />
       <polygon points={`${mid},${plankY + 7} ${mid - 16},${plankY + 37} ${mid + 16},${plankY + 37}`} fill={INK} />
       {[1, 2, 3, 4].map((d) => (
@@ -82,7 +82,7 @@ export function ShapeGrid({ cells, cell = 18, className = "" }: { cells: [number
   const w = Math.max(...cells.map(([x]) => x)) + 1;
   const h = Math.max(...cells.map(([, y]) => y)) + 1;
   return (
-    <svg viewBox={`-2 -2 ${w * cell + 4} ${h * cell + 4}`} width={w * cell + 4} height={h * cell + 4} className={className} role="img" aria-label="shape">
+    <svg viewBox={`-2 -2 ${w * cell + 4} ${h * cell + 4}`} width={w * cell + 4} height={h * cell + 4} className={`figure-bg ${className ?? ""}`} role="img" aria-label="shape">
       {cells.map(([x, y]) => (
         <rect key={`${x},${y}`} x={x * cell} y={y * cell} width={cell} height={cell} fill={BRAND} stroke="#fff" strokeWidth={2} rx={2} />
       ))}

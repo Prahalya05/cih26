@@ -5,6 +5,7 @@ import { canSpeak, speak } from "../lib/speech";
 import { LangContext } from "../lib/i18n";
 import { useContext } from "react";
 import { Icon, Mark } from "./Icon";
+import { setTheme, useTheme } from "../lib/theme";
 
 /** Re-render when IndexedDB data changes. */
 export function useLive<T>(query: () => Promise<T>, deps: unknown[], initial: T): T {
@@ -49,6 +50,7 @@ export function Screen({ children, title, onBack, right }: { children: ReactNode
           <p className="flex-1 text-xl font-extrabold tracking-tight text-brand">DISHA<span className="text-accent">.</span></p>
         )}
         {right}
+        <ThemeButton />
         <div className="flex rounded-xl border border-line/70 bg-paper p-0.5 text-xs font-bold" role="group" aria-label="Language">
           {(["ta", "hi", "en"] as const).map((l) => (
             <button key={l} onClick={() => setLang(l)} aria-pressed={lang === l}
@@ -196,6 +198,18 @@ export function Pill({ children, tone = "neutral" }: { children: ReactNode; tone
     bad: "bg-bad-soft text-bad",
   }[tone];
   return <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${styles}`}>{children}</span>;
+}
+
+/** Sun/moon in the top bar: one tap switches between light and dark. Account → Theme also has "Same as phone". */
+function ThemeButton() {
+  const { t } = useT();
+  const [, dark] = useTheme();
+  return (
+    <button onClick={() => setTheme(dark ? "light" : "dark")} aria-label={t("themeToggle")} title={t("themeToggle")}
+      className="press flex size-9 shrink-0 items-center justify-center rounded-xl text-muted hover:bg-paper hover:text-ink">
+      <Icon name={dark ? "sunIcon" : "moon"} className="size-[18px]" />
+    </button>
+  );
 }
 
 /** The Disha logo. Holding it for a second turns the decision X-ray on or off (for demos). */

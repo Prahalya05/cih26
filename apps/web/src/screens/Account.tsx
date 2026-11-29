@@ -8,11 +8,13 @@ import { LangContext, useT, type StringKey } from "../lib/i18n";
 import { formatBuildLabel } from "../lib/buildInfo";
 import { call, linkSchoolCode, signOut, useAccount } from "../lib/auth";
 import { PrivacyNotice } from "./SignIn";
+import { setTheme, useTheme } from "../lib/theme";
 
 const ROLE_LABEL: Record<string, StringKey> = { student: "roleStudent", teacher: "roleTeacher", funder: "roleFunder", employer: "roleEmployer" };
 
 export default function Account({ go }: { go: Go }) {
   const { t } = useT();
+  const [themeNow] = useTheme();
   const account = useAccount();
   const { lang, setLang } = useContext(LangContext);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -69,6 +71,16 @@ export default function Account({ go }: { go: Go }) {
           {([["ta", "தமிழ்"], ["hi", "हिन्दी"], ["en", "English"]] as const).map(([l, label]) => (
             <button key={l} onClick={() => setLang(l)} aria-pressed={lang === l}
               className={`min-h-12 rounded-xl border font-bold ${lang === l ? "border-brand bg-brand text-white" : "border-line"}`}>{label}</button>
+          ))}
+        </div>
+      </Card>
+
+      <Card>
+        <p className="mb-2 font-bold">{t("theme")}</p>
+        <div className="grid grid-cols-3 gap-2">
+          {([["system", "themeSystem"], ["light", "themeLight"], ["dark", "themeDark"]] as const).map(([c, label]) => (
+            <button key={c} onClick={() => setTheme(c)} aria-pressed={themeNow === c}
+              className={`press min-h-12 rounded-xl border px-1 text-sm font-bold ${themeNow === c ? "border-brand bg-brand text-white" : "border-line"}`}>{t(label)}</button>
           ))}
         </div>
       </Card>

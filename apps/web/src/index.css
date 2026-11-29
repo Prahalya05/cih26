@@ -30,6 +30,37 @@
   --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
 }
 
+/* Dark look, deep teal (Account → Theme, or the sun/moon button). Same colour names, darker values, so every screen follows.
+   Only on screen: printing (the resume) always uses the light colours above. */
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --color-paper: #061a1c;
+    --color-surface: #0d2a2d;
+    --color-ink: #e3f6f4;
+    --color-muted: #8fb5b2;
+    --color-faint: #5f8784;
+    --color-brand: #0f9f8f;
+    --color-brand-dark: #14b8a6;
+    --color-brand-soft: #0f3a3a;
+    --color-accent: #5eead4;
+    --color-accent-dark: #7ee8d8;
+    --color-sun: #fbbf24;
+    --color-sun-soft: #36290f;
+    --color-good: #4ade80;
+    --color-good-soft: #0c3326;
+    --color-warn: #fbbf24;
+    --color-bad: #f87171;
+    --color-bad-soft: #3a1717;
+    --color-line: #1d4347;
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), 0 4px 14px -6px rgb(0 0 0 / 0.5);
+    --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.4), 0 10px 24px -10px rgb(0 0 0 / 0.65);
+    --shadow-button: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 14px -8px rgb(0 0 0 / 0.7);
+  }
+  /* puzzle drawings (Figure.tsx) are light pictures with dark lines: keep them on a light panel */
+  :root[data-theme="dark"] .figure-bg { background: #eef2f6; border-radius: 12px; }
+}
+
 html,
 body,
 #root {
