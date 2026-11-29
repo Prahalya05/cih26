@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Go } from "../App";
-import { Button, Pill, Screen, useLive } from "../components/ui";
+import { Button, Pill, Screen, Steps, useLive } from "../components/ui";
 import { db, hasScope, patchStudent, scopesOf } from "../lib/db";
 import { useT } from "../lib/i18n";
 import { compressImage, rubricFor, saveSample, saveVideoSample, scoreSample, type ScoreResult } from "../lib/samples";
@@ -188,12 +188,15 @@ export default function WorkSample({ go, id, rubric: rubricId }: { go: Go; id: s
   const showCamera = stage === "camera" || stage === "filming" || stage === "blurring";
   return (
     <Screen title={pick(rubric.name)} onBack={back}>
-      <div className="rounded-2xl bg-surface p-4 border border-line">
+      <Steps labels={[t("stepChoose"), t("stepCheck"), t("stepResult")]}
+        current={stage === "scored" || stage === "waiting" ? 3 : stage === "saving" || stage === "scoring" || stage === "blurring" ? 1 : 0} />
+      <div className="rounded-2xl border border-line/70 bg-surface p-4 shadow-card">
         <p className="flex gap-3 text-lg font-medium"><Icon name="camera" className="mt-1 size-5 text-accent-dark" />{pick(rubric.capture)}</p>
         <p className="mt-3 text-sm font-semibold text-muted">{t("checklist")}</p>
         <ul className="mt-1 flex flex-col gap-1">
           {rubric.criteria.map((c) => (
-            <li key={c.id} className="flex items-center gap-2">
+            <li key={c.id} className={`flex items-center gap-2 rounded-lg px-2 py-1 -mx-2 transition-colors duration-300 ${
+              result && result.scores[c.id] === 2 ? "bg-good-soft/70" : result && result.scores[c.id] === 1 ? "bg-sun-soft/70" : ""}`}>
               <span className="flex-1">{pick(c.name)}</span>
               {result?.times?.[c.id] && videoUrl && (
                 <button className="inline-flex items-center gap-1 rounded-md bg-brand-soft px-2 py-1 font-mono text-sm text-accent-dark" onClick={() => jump(result.times![c.id])}>
@@ -330,10 +333,14 @@ export default function WorkSample({ go, id, rubric: rubricId }: { go: Go; id: s
           {uploadError && <p className="rounded-xl bg-sun-soft p-3 text-warn">{t("videoUnusable")}</p>}
         </div>
       )}
-      {(stage === "saving" || stage === "scoring") && <p className="text-center font-medium text-muted">{t("thinking")}</p>}
+      {(stage === "saving" || stage === "scoring") && (
+        <p className="flex items-center justify-center gap-2 font-medium text-muted">
+          <span className="size-4 animate-spin rounded-full border-2 border-line border-t-accent" aria-hidden />{t("thinking")}
+        </p>
+      )}
       {stage === "scored" && result && result.cannot_see.length > 0 && <p className="rounded-xl bg-sun-soft p-3 text-warn">{t("retakeHint")}</p>}
-      {stage === "scored" && <p className="rounded-xl bg-good-soft p-3 text-good">{t("sampleScored")}</p>}
-      {stage === "waiting" && <p className="rounded-xl bg-sun-soft p-3 text-warn">{t("sampleSaved")}</p>}
+      {stage === "scored" && <p className="pop flex items-start gap-2 rounded-xl bg-good-soft p-3 text-good"><Icon name="check" className="mt-0.5 size-5 shrink-0" />{t("sampleScored")}</p>}
+      {stage === "waiting" && <p className="pop flex items-start gap-2 rounded-xl bg-sun-soft p-3 text-warn"><Icon name="clock" className="mt-0.5 size-5 shrink-0" />{t("sampleSaved")}</p>}
       {(stage === "scored" || stage === "waiting") && <Button onClick={back}>{t("done")}</Button>}
     </Screen>
   );

@@ -4,6 +4,10 @@ import { registerSW } from "virtual:pwa-register";
 import App from "./App";
 import { markSwUpdateAvailable, setApplySwUpdate } from "./lib/pwa";
 import "./index.css";
+import { initTheme } from "./lib/theme";
+
+// before the first paint, so a dark-mode phone never flashes white
+initTheme();
 
 const updateSW = registerSW({
   immediate: true,

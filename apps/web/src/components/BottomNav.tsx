@@ -10,7 +10,7 @@ export function BottomNav({ account, route, go, xray = false }: { account: Accou
   const { t } = useT();
   const tabs = tabsFor(account);
   return (
-    <nav className={`fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur-md ${xray ? "lg:pr-[440px]" : ""}`} aria-label="Main">
+    <nav className={`fixed inset-x-0 bottom-0 z-30 border-t border-line/70 bg-surface/90 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_-8px_rgb(11_31_58/0.14)] backdrop-blur-md ${xray ? "lg:pr-[440px]" : ""}`} aria-label="Main">
       <ul className="mx-auto flex max-w-md">
         {tabs.map((tab) => {
           const active = tab.match.includes(route.name);
@@ -21,8 +21,8 @@ export function BottomNav({ account, route, go, xray = false }: { account: Accou
           return (
             <li key={tab.label} className="flex-1">
               <button onClick={() => go(target)} aria-current={active ? "page" : undefined}
-                className={`flex h-16 w-full flex-col items-center justify-center gap-0.5 text-[11px] font-bold ${active ? "text-brand" : "text-muted"}`}>
-                <span className={`flex h-7 w-12 items-center justify-center rounded-full ${active ? "bg-brand-soft" : ""}`}><Icon name={tab.icon} className="size-5" /></span>
+                className={`press flex h-16 w-full flex-col items-center justify-center gap-0.5 text-[11px] font-bold ${active ? "text-brand" : "text-muted hover:text-ink"}`}>
+                <span className={`flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-200 ${active ? "bg-brand text-white shadow-button" : ""}`}><Icon name={tab.icon} className="size-5" /></span>
                 {t(tab.label)}
               </button>
             </li>
