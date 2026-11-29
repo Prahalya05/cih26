@@ -34,13 +34,23 @@ async function makeLink(orderId: string): Promise<{ url: string } | { error: str
   }
 }
 
+const LINKS_KEY = (studentId: string) => `disha.order_links.${studentId}`;
+
+function loadLinks(studentId: string): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(LINKS_KEY(studentId)) ?? "{}") as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
 export default function Order({ go, id }: { go: Go; id: string }) {
   const { t, pick } = useT();
   const events = useLive(() => db.events.where("student_id").equals(id).toArray(), [id], []);
   const [skill, setSkill] = useState<string | null>(null);
   const [what, setWhat] = useState("");
   const [amount, setAmount] = useState("");
-  const [links, setLinks] = useState<Record<string, string>>({});
+  const [links, setLinks] = useState<Record<string, string>>(() => loadLinks(id));
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const back = () => go({ name: "results", id, tab: "strengths" });
@@ -56,7 +66,13 @@ export default function Order({ go, id }: { go: Go; id: string }) {
     const out = await makeLink(orderId);
     setBusyId(null);
     if ("error" in out) setError(out.error);
-    else setLinks((prev) => ({ ...prev, [orderId]: out.url }));
+    else {
+      setLinks((prev) => {
+        const next = { ...prev, [orderId]: out.url };
+        try { localStorage.setItem(LINKS_KEY(id), JSON.stringify(next)); } catch { /* ignore */ }
+        return next;
+      });
+    }
   };
 
   const save = async () => {
@@ -102,7 +118,12 @@ export default function Order({ go, id }: { go: Go; id: string }) {
             </div>
             {o.payload.what ? <p className="text-muted">{String(o.payload.what)}</p> : null}
             {!confirmed.has(o.id) && (url
-              ? <Button kind="soft" onClick={() => void share(url)}><Icon name="share" className="size-5" />{t("sendToBuyer")}</Button>
+              ? (
+                <div className="flex flex-col gap-1.5">
+                  <Button kind="soft" onClick={() => void share(url)}><Icon name="share" className="size-5" />{t("sendToBuyer")}</Button>
+                  <p className="break-all rounded-lg bg-paper px-2.5 py-1.5 font-mono text-xs text-muted select-all">{url}</p>
+                </div>
+              )
               : <Button kind="ghost" className="text-base" disabled={busyId === o.id} onClick={() => void requestLink(o.id)}>
                   <Icon name="link" className="size-5" />{busyId === o.id ? "…" : isOnline() ? t("makeLink") : t("linkWhenOnline")}
                 </Button>)}
